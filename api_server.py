@@ -66,6 +66,10 @@ def create_app() -> Flask:
     app = Flask(__name__)
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 
+    @app.route("/")
+    def home():
+        return "Bot is running"
+
     @app.after_request
     def no_cache(resp):
         resp.headers["Cache-Control"] = "no-store"
