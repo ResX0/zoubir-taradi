@@ -56,32 +56,29 @@ ORDERS_RECEIVER_ID = int(os.environ.get("ORDERS_RECEIVER_ID", "0"))
 GROUP_CHAT_ID      = int(os.environ.get("GROUP_CHAT_ID", "0"))
 
 if not TOKEN:
-    raise RuntimeError("❌ BOT_TOKEN غير موجود! أضفه في ملف .env")
+    raise RuntimeError("❌ BOT_TOKEN غير موجود!")
 if not ADMIN_ID:
-    raise RuntimeError("❌ ADMIN_ID غير موجود! أضفه في ملف .env")
+    raise RuntimeError("❌ ADMIN_ID غير موجود!")
 
-DATA_FILE       = "products_data.json"
-USERS_FILE      = "users_data.json"
-ORDERS_FILE     = "orders_data.json"
-OFFERS_FILE     = "offers_data.json"
+# ══════════════════════════════════════════════
+# 🗄️  استيراد كل دوال قاعدة البيانات
+# ══════════════════════════════════════════════
+from database import (
+    load_data, save_data,
+    load_users, save_users, save_user_info,
+    load_orders, save_orders, create_order, update_order_status,
+    load_offers, save_offers,
+    load_banned, save_banned,
+)
+
 ORDERS_GROUP_ID = GROUP_CHAT_ID
 
 RATE_LIMIT_MESSAGES = 20
 RATE_LIMIT_WINDOW   = 60
-BANNED_USERS_FILE   = "banned_users.json"
 
 _rate_data: dict[int, list] = defaultdict(list)
 
-def load_banned():
-    if os.path.exists(BANNED_USERS_FILE):
-        with open(BANNED_USERS_FILE, "r", encoding="utf-8") as f:
-            return set(json.load(f))
-    return set()
-
-def save_banned(banned: set):
-    with open(BANNED_USERS_FILE, "w", encoding="utf-8") as f:
-        json.dump(list(banned), f)
-
+# تحميل المحظورين من MongoDB
 _banned_users: set = load_banned()
 
 def is_rate_limited(uid: int) -> bool:
@@ -109,7 +106,7 @@ def unban_user(uid: int):
 MAX_TEXT_LENGTH = 200
 
 def sanitize_text(text: str, max_len: int = MAX_TEXT_LENGTH) -> str:
-    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', text)
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', str(text))
     return text[:max_len].strip()
 
 def is_valid_phone(phone: str) -> bool:
@@ -377,125 +374,17 @@ async def smart_edit(message, text, reply_markup=None, parse_mode="Markdown"):
             pass
 
 
-def load_data():
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def save_data(data):
-    tmp = DATA_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, DATA_FILE)
-
-def load_users():
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def save_users(users):
-    tmp = USERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(users, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, USERS_FILE)
-
-def save_user_info(user_id, user_obj, context=None):
-    users = load_users()
-    if str(user_id) not in users:
-        users[str(user_id)] = {
-            "id": user_id,
-            "first_name": sanitize_text(user_obj.first_name or "—", 50),
-            "last_name":  sanitize_text(user_obj.last_name or "", 50),
-            "username":   sanitize_text(user_obj.username or "—", 50),
-            "joined_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "total_orders": 0,
-            "last_active":  datetime.now().strftime("%Y-%m-%d %H:%M"),
-        }
-    else:
-        users[str(user_id)]["last_active"]  = datetime.now().strftime("%Y-%m-%d %H:%M")
-        users[str(user_id)]["first_name"]   = sanitize_text(user_obj.first_name or users[str(user_id)].get("first_name","—"), 50)
-        users[str(user_id)]["username"]     = sanitize_text(user_obj.username or users[str(user_id)].get("username","—"), 50)
-    save_users(users)
-
-def load_orders():
-    if os.path.exists(ORDERS_FILE):
-        with open(ORDERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def save_orders(orders):
-    tmp = ORDERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(orders, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ORDERS_FILE)
-
-def create_order(user_id, user_name, sess):
-    import random
-    order_id = f"ORD-{random.randint(10000, 99999)}"
-    orders = load_orders()
-    items = (
-        [{"name": i['name'], "qty": i['qty'], "price": i['price']} for i in sess["cart_items"]]
-        if sess.get("mode") == "order_cart"
-        else [{"name": sess.get('product_name','—'), "qty": 1, "price": sess.get('product_price','—')}]
-    )
-    orders[order_id] = {
-        "id": order_id,
-        "user_id": user_id,
-        "user_name": user_name,
-        "customer_name": sess.get('cust_name','—'),
-        "wilaya":  sess.get('wilaya','—'),
-        "phone":   sess.get('phone','—'),
-        "items":   items,
-        "quantity": sess.get('quantity','—'),
-        "status":   "pending",
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "confirmed_by": None,
-        "confirmed_at": None,
-    }
-    save_orders(orders)
-    return order_id
-
-def update_order_status(order_id, status, confirmed_by=None):
-    orders = load_orders()
-    if order_id in orders:
-        orders[order_id]["status"] = status
-        if confirmed_by:
-            orders[order_id]["confirmed_by"] = confirmed_by
-            orders[order_id]["confirmed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        save_orders(orders)
-        return True
-    return False
-
-def load_offers():
-    if os.path.exists(OFFERS_FILE):
-        with open(OFFERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
-
-def save_offers(offers):
-    tmp = OFFERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(offers, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, OFFERS_FILE)
-
-
+# تحميل البيانات من MongoDB عند بدء التشغيل
 categories  = load_data()
 user_data   = {}
 user_carts  = {}
 
-# ── تحميل المشتركين من users_data.json عند كل تشغيل ──
 def _load_subscribers() -> set:
-    """يقرأ كل المستخدمين المسجلين ويعيدهم كـ set من IDs"""
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r", encoding="utf-8") as f:
-            users = json.load(f)
-        return set(int(uid) for uid in users.keys())
-    return set()
+    users = load_users()
+    return set(int(uid) for uid in users.keys())
 
 subscribers: set = _load_subscribers()
-logger.info(f"📋 تم تحميل {len(subscribers)} مشترك من الملف")
+logger.info(f"📋 تم تحميل {len(subscribers)} مشترك من MongoDB")
 
 def is_admin(uid):
     return int(uid) == int(ADMIN_ID)
@@ -509,7 +398,6 @@ async def security_check(update: Update) -> bool:
     if is_admin(uid):
         return True
     if is_banned(uid):
-        logger.info(f"🔒 محظور: {uid}")
         return False
     if is_rate_limited(uid):
         try:
@@ -575,7 +463,6 @@ async def cmd_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     uid = update.effective_user.id
     if not is_admin(uid):
-        logger.warning(f"⛔ غير مصرح /admin — {uid}")
         await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown")
         return
     await admin_home(update.message)
@@ -590,10 +477,7 @@ async def cmd_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         target = int(context.args[0])
         ban_user(target)
-        await update.message.reply_text(
-            f"🔨 *تم الحظر*\n\n`{target}` لن يتمكن من استخدام البوت",
-            parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"🔨 *تم الحظر*\n\n`{target}`", parse_mode="Markdown")
     except ValueError:
         await update.message.reply_text("❌ ID غير صحيح")
 
@@ -606,10 +490,7 @@ async def cmd_unban(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         target = int(context.args[0])
         unban_user(target)
-        await update.message.reply_text(
-            f"✅ *تم رفع الحظر*\n\n`{target}` يمكنه الآن استخدام البوت",
-            parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"✅ *رُفع الحظر*\n\n`{target}`", parse_mode="Markdown")
     except ValueError:
         await update.message.reply_text("❌ ID غير صحيح")
 
@@ -659,7 +540,7 @@ async def show_product(query, cat_name, prod_idx):
 async def show_home(query):
     cats_kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in categories]
     cats_kb.append([
-        InlineKeyboardButton("�ى العروض", callback_data="OFFERS"),
+        InlineKeyboardButton("🔥 العروض", callback_data="OFFERS"),
         InlineKeyboardButton("📞 تواصل",  callback_data="CONTACT"),
     ])
     await smart_edit(
@@ -794,8 +675,9 @@ async def checkout_begin(query):
 
 
 async def admin_home(msg_obj, edit=False):
-    total_p = sum(len(c["products"]) for c in categories.values())
-    txt = msg_admin_home(len(categories), total_p, len(subscribers), len(_banned_users))
+    cats = load_data()
+    total_p = sum(len(c["products"]) for c in cats.values())
+    txt = msg_admin_home(len(cats), total_p, len(subscribers), len(_banned_users))
     kb = [
         [InlineKeyboardButton("➕  إضافة منتج",    callback_data="ADM:add_prod"),
          InlineKeyboardButton("✏️  تعديل منتج",    callback_data="ADM:edit_prod")],
@@ -843,7 +725,8 @@ async def show_banned_list(query):
 
 
 async def adm_pick_cat(query, action_prefix, title, back_cb="ADM:home"):
-    kb = [[InlineKeyboardButton(f"▸  {n}", callback_data=f"{action_prefix}:{n}")] for n in categories]
+    cats = load_data()
+    kb = [[InlineKeyboardButton(f"▸  {n}", callback_data=f"{action_prefix}:{n}")] for n in cats]
     kb.append([InlineKeyboardButton("↩️ رجوع", callback_data=back_cb)])
     await smart_edit(
         query.message,
@@ -853,7 +736,8 @@ async def adm_pick_cat(query, action_prefix, title, back_cb="ADM:home"):
     )
 
 async def adm_pick_prod(query, action_prefix, cat_name, title, back_cb):
-    prods = categories[cat_name]["products"]
+    cats = load_data()
+    prods = cats[cat_name]["products"]
     kb = [[InlineKeyboardButton(f"▸  {p['name']}  ({p['price']})",
            callback_data=f"{action_prefix}:{cat_name}:{i}")]
           for i, p in enumerate(prods)]
@@ -871,24 +755,18 @@ async def show_users_list(query, page=0):
     users_list = sorted(users.values(), key=lambda x: x.get("joined_date",""), reverse=True)
     if not users_list:
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await smart_edit(
-            query.message,
+        await smart_edit(query.message,
             "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
-            reply_markup=InlineKeyboardMarkup(kb),
-            parse_mode="Markdown"
-        )
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
-
     per_page   = 10
     start      = page * per_page
     total_pages = (len(users_list) + per_page - 1) // per_page
-
     txt = (
         f"👥 *المستخدمون*  ({len(users_list)})\n"
         f"┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
         f"_الصفحة {page+1} من {total_pages}_\n\n"
     )
-
     for idx, u in enumerate(users_list[start:start+per_page], start=start+1):
         uname = f"@{u['username']}" if u['username'] != "—" else "—"
         banned = "  🔒" if u['id'] in _banned_users else ""
@@ -897,7 +775,6 @@ async def show_users_list(query, page=0):
             f"  {uname}  •  `{u['id']}`\n"
             f"  📅  {u.get('joined_date','—')}\n\n"
         )
-
     kb = []
     nav = []
     if page > 0:
@@ -910,7 +787,6 @@ async def show_users_list(query, page=0):
         InlineKeyboardButton("📊 إحصائيات", callback_data="ADM:users_stats"),
         InlineKeyboardButton("↩️ رجوع",     callback_data="ADM:home"),
     ])
-
     await smart_edit(query.message, txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 
 async def show_users_stats(query):
@@ -931,7 +807,6 @@ async def show_users_stats(query):
         except Exception:
             pass
         total_orders += u.get("total_orders", 0)
-
     txt = (
         "📊 *إحصائيات المستخدمين*\n"
         "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
@@ -953,60 +828,47 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     uid = query.from_user.id
-
     if not await security_check(update):
         return
-
     data = query.data
     save_user_info(uid, query.from_user, context)
 
-    if data == "HOME":
-        await show_home(query); return
+    # تحديث categories من MongoDB عند كل callback
+    global categories
+    categories = load_data()
 
+    if data == "HOME": await show_home(query); return
     if data == "CATS":
         kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in categories]
         kb.append([InlineKeyboardButton("↩️ الرئيسية", callback_data="HOME")])
-        await smart_edit(query.message,
-            "📦 *الأقسام*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر القسم الذي تريده:",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
-
-    if data.startswith("CAT:"):
-        await show_category(query, data[4:]); return
-
+        await smart_edit(query.message, "📦 *الأقسام*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر القسم:",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
+    if data.startswith("CAT:"): await show_category(query, data[4:]); return
     if data.startswith("PROD:"):
         _, cat, idx = data.split(":", 2)
         await show_product(query, cat, int(idx)); return
-
     if data == "OFFERS":
         kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
-              [InlineKeyboardButton("📞 تواصل",          callback_data="CONTACT")],
-              [InlineKeyboardButton("🏠 الرئيسية",        callback_data="HOME")]]
+              [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
         await smart_edit(query.message, build_offers_msg(),
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data == "CONTACT":
         kb = [[InlineKeyboardButton("💬 واتساب", url="https://wa.me/213555123456")],
               [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
         await smart_edit(query.message, CONTACT_MSG,
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data.startswith("ADDCART:"):
         _, cat, idx = data.split(":", 2)
         await cart_add(query, cat, int(idx)); return
-
-    if data == "CART":   await cart_view(query); return
+    if data == "CART": await cart_view(query); return
     if data.startswith("CINC:"): await cart_change(query, "INC", int(data[5:])); return
     if data.startswith("CDEC:"): await cart_change(query, "DEC", int(data[5:])); return
     if data == "CCLEAR": await cart_clear(query); return
     if data == "CHECKOUT": await checkout_begin(query); return
-
     if data.startswith("ORDER:"):
         _, cat, idx = data.split(":", 2)
         await order_begin(query, cat, int(idx)); return
-
-    if data == "CONFIRM_ORDER":
-        await do_confirm_order(query, context); return
+    if data == "CONFIRM_ORDER": await do_confirm_order(query, context); return
 
     if data.startswith("ORDER_CONFIRM:"):
         order_id = data.split(":", 1)[1]
@@ -1018,11 +880,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             try: await query.message.edit_text(new_text, parse_mode="Markdown")
             except Exception: pass
             try:
-                await context.bot.send_message(
-                    orders[order_id]["user_id"],
-                    msg_order_confirmed_customer(order_id),
-                    parse_mode="Markdown"
-                )
+                await context.bot.send_message(orders[order_id]["user_id"],
+                    msg_order_confirmed_customer(order_id), parse_mode="Markdown")
             except Exception: pass
             await query.answer("✅ تم تأكيد الطلب", show_alert=True)
         else:
@@ -1034,16 +893,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         orders = load_orders()
         if order_id in orders and orders[order_id]["status"] == "pending":
             update_order_status(order_id, "cancelled", uid)
-            canceller = query.from_user.first_name or "مشرف"
-            new_text = query.message.text + f"\n\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n❌ *تم الإلغاء بواسطة:*  {canceller}"
-            try: await query.message.edit_text(new_text, parse_mode="Markdown")
+            try: await query.message.edit_text(query.message.text + "\n\n❌ *تم الإلغاء*", parse_mode="Markdown")
             except Exception: pass
             try:
-                await context.bot.send_message(
-                    orders[order_id]["user_id"],
-                    msg_order_cancelled_customer(order_id),
-                    parse_mode="Markdown"
-                )
+                await context.bot.send_message(orders[order_id]["user_id"],
+                    msg_order_cancelled_customer(order_id), parse_mode="Markdown")
             except Exception: pass
             await query.answer("❌ تم إلغاء الطلب", show_alert=True)
         else:
@@ -1056,40 +910,32 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if str(user_id) in users:
             u = users[str(user_id)]
             await query.answer(
-                f"👤 {u['first_name']} {u.get('last_name','')}\n"
-                f"@{u['username']}  •  {u['id']}\n"
-                f"انضم: {u.get('joined_date','—')}\n"
-                f"الطلبات: {u.get('total_orders',0)}",
-                show_alert=True
-            )
+                f"👤 {u['first_name']}\n@{u['username']}  •  {u['id']}\nانضم: {u.get('joined_date','—')}",
+                show_alert=True)
         else:
             await query.answer("معلومات غير متوفرة", show_alert=True)
         return
 
     if data == "CANCEL":
         user_data.pop(uid, None)
-        kb = [[InlineKeyboardButton("🏠 الرئيسية",      callback_data="HOME")],
+        kb = [[InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")],
               [InlineKeyboardButton("📦 تصفح المنتجات", callback_data="CATS")]]
         await smart_edit(query.message, MSG_CANCELLED,
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if not is_admin(uid):
-        logger.warning(f"⛔ غير مصرح ADM — {uid}")
         await query.answer("🔒 ليس لديك صلاحية!", show_alert=True); return
 
     if data == "ADM:home": await admin_home(query.message, edit=True); return
-
     if data.startswith("ADM:unban:"):
         target = int(data.split(":")[-1])
         unban_user(target)
         await query.answer(f"✅ رُفع الحظر عن {target}", show_alert=True)
         await show_banned_list(query); return
-
     if data == "ADM:banned": await show_banned_list(query); return
 
     if data == "ADM:add_prod":
         await adm_pick_cat(query, "ADM:add_selcat", "إضافة منتج — اختر القسم"); return
-
     if data.startswith("ADM:add_selcat:"):
         cat = data[len("ADM:add_selcat:"):]
         user_data[uid] = {"mode": "adm_add", "category": cat, "step": "prod_name"}
@@ -1100,16 +946,15 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data == "ADM:edit_prod":
         await adm_pick_cat(query, "ADM:edit_selcat", "تعديل منتج — اختر القسم"); return
-
     if data.startswith("ADM:edit_selcat:"):
         cat = data[len("ADM:edit_selcat:"):]
         await adm_pick_prod(query, "ADM:edit_selprod", cat, "تعديل منتج — اختر المنتج", "ADM:edit_prod"); return
-
     if data.startswith("ADM:edit_selprod:"):
         rest = data[len("ADM:edit_selprod:"):]
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
-        prod = categories[cat]["products"][idx]
+        cats = load_data()
+        prod = cats[cat]["products"][idx]
         kb = [
             [InlineKeyboardButton("📝 الاسم",         callback_data=f"ADM:ef:{cat}:{idx}:name"),
              InlineKeyboardButton("💰 السعر",          callback_data=f"ADM:ef:{cat}:{idx}:price")],
@@ -1119,7 +964,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("↩️ رجوع", callback_data=f"ADM:edit_selcat:{cat}")],
         ]
         await smart_edit(query.message,
-            f"✏️ *تعديل:*  {prod['name']}\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر الحقل الذي تريد تعديله:",
+            f"✏️ *تعديل:*  {prod['name']}\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر الحقل:",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data.startswith("ADM:ef:"):
@@ -1129,142 +974,127 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_data[uid] = {"mode":"adm_edit","category":cat,"prod_idx":idx,"field":field,"step":"value"}
         hint = "\n\n📸 _أرسل صورة مباشرة أو رابط URL_" if field == "photo" else ""
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data=f"ADM:edit_selprod:{cat}:{idx}")]]
+        cats = load_data()
         await smart_edit(query.message,
-            f"✏️ *تعديل {labels.get(field,field)}*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nالقيمة الحالية:\n`{categories[cat]['products'][idx].get(field,'—')}`\n\nأدخل القيمة الجديدة:{hint}",
+            f"✏️ *تعديل {labels.get(field,field)}*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nالقيمة الحالية:\n`{cats[cat]['products'][idx].get(field,'—')}`\n\nأدخل القيمة الجديدة:{hint}",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:del_prod":
         await adm_pick_cat(query, "ADM:del_selcat", "حذف منتج — اختر القسم"); return
-
     if data.startswith("ADM:del_selcat:"):
         cat = data[len("ADM:del_selcat:"):]
         await adm_pick_prod(query, "ADM:del_selprod", cat, "حذف منتج — اختر المنتج", "ADM:del_prod"); return
-
     if data.startswith("ADM:del_selprod:"):
         rest = data[len("ADM:del_selprod:"):]
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
-        prod = categories[cat]["products"][idx]
+        cats = load_data()
+        prod = cats[cat]["products"][idx]
         kb = [
-            [InlineKeyboardButton("✅ نعم، احذف",  callback_data=f"ADM:del_confirm:{cat}:{idx}")],
-            [InlineKeyboardButton("✕ إلغاء",       callback_data=f"ADM:del_selcat:{cat}")],
+            [InlineKeyboardButton("✅ نعم، احذف", callback_data=f"ADM:del_confirm:{cat}:{idx}")],
+            [InlineKeyboardButton("✕ إلغاء",      callback_data=f"ADM:del_selcat:{cat}")],
         ]
         await smart_edit(query.message,
-            f"⚠️ *تأكيد الحذف*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📦  {prod['name']}\n💰  {prod['price']}\n\n_هذا الإجراء لا يمكن التراجع عنه_",
+            f"⚠️ *تأكيد الحذف*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📦  {prod['name']}\n💰  {prod['price']}",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data.startswith("ADM:del_confirm:"):
         rest = data[len("ADM:del_confirm:"):]
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
-        name = categories[cat]["products"].pop(idx)["name"]
-        save_data(categories)
-        logger.info(f"🗑️ حُذف: {name}")
-        kb = [[InlineKeyboardButton("🗑️ حذف آخر",    callback_data="ADM:del_prod")],
+        cats = load_data()
+        name = cats[cat]["products"].pop(idx)["name"]
+        save_data(cats)
+        categories.update(cats)
+        kb = [[InlineKeyboardButton("🗑️ حذف آخر", callback_data="ADM:del_prod")],
               [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await smart_edit(query.message,
-            f"✅ *تم الحذف*\n\n_{name}_ حُذف بنجاح",
+        await smart_edit(query.message, f"✅ *تم الحذف*\n\n_{name}_ حُذف بنجاح",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:cats":
-        lines = "\n".join(f"  ▸  {n}:  {len(c['products'])} منتج" for n, c in categories.items())
+        cats = load_data()
+        lines = "\n".join(f"  ▸  {n}:  {len(c['products'])} منتج" for n, c in cats.items())
         kb = [
             [InlineKeyboardButton("➕ إضافة قسم", callback_data="ADM:cat_add"),
              InlineKeyboardButton("🗑️ حذف قسم",  callback_data="ADM:cat_del")],
-            [InlineKeyboardButton("↩️ رجوع",       callback_data="ADM:home")],
+            [InlineKeyboardButton("↩️ رجوع", callback_data="ADM:home")],
         ]
-        await smart_edit(query.message,
-            f"📂 *الأقسام*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}",
+        await smart_edit(query.message, f"📂 *الأقسام*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data == "ADM:cat_add":
         user_data[uid] = {"mode": "adm_cat_add", "step": "cat_name"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:cats")]]
         await smart_edit(query.message,
-            "➕ *قسم جديد*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nأدخل اسم القسم مع الإيموجي\n_مثال:  🎮 ألعاب وجوي ستيك_",
+            "➕ *قسم جديد*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nأدخل اسم القسم مع الإيموجي\n_مثال:  🎮 ألعاب_",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data == "ADM:cat_del":
+        cats = load_data()
         kb = [[InlineKeyboardButton(f"▸  {n}  ({len(c['products'])} منتج)",
-               callback_data=f"ADM:cat_del_confirm:{n}")] for n, c in categories.items()]
+               callback_data=f"ADM:cat_del_confirm:{n}")] for n, c in cats.items()]
         kb.append([InlineKeyboardButton("↩️ رجوع", callback_data="ADM:cats")])
-        await smart_edit(query.message,
-            "🗑️ *حذف قسم*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n⚠️ _سيُحذف القسم مع جميع منتجاته_\n\nاختر القسم:",
+        await smart_edit(query.message, "🗑️ *حذف قسم*\n\nاختر القسم:",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data.startswith("ADM:cat_del_confirm:"):
         cat = data[len("ADM:cat_del_confirm:"):]
+        cats = load_data()
         kb = [
             [InlineKeyboardButton("✅ نعم، احذف القسم", callback_data=f"ADM:cat_del_do:{cat}")],
-            [InlineKeyboardButton("✕ إلغاء",            callback_data="ADM:cat_del")],
+            [InlineKeyboardButton("✕ إلغاء", callback_data="ADM:cat_del")],
         ]
         await smart_edit(query.message,
-            f"⚠️ *تأكيد حذف القسم*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📂  {cat}\n📦  {len(categories[cat]['products'])} منتج\n\nهل أنت متأكد؟",
+            f"⚠️ *تأكيد حذف القسم*\n\n📂  {cat}\n📦  {len(cats[cat]['products'])} منتج",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data.startswith("ADM:cat_del_do:"):
         cat = data[len("ADM:cat_del_do:"):]
-        if cat in categories:
-            del categories[cat]
-            save_data(categories)
-            logger.info(f"🗑️ حُذف القسم: {cat}")
-        kb = [[InlineKeyboardButton("📂 الأقسام",       callback_data="ADM:cats")],
-              [InlineKeyboardButton("↩️ لوحة التحكم",   callback_data="ADM:home")]]
-        await smart_edit(query.message,
-            f"✅ *تم الحذف*\n\nالقسم _{cat}_ حُذف بنجاح",
+        cats = load_data()
+        if cat in cats:
+            del cats[cat]
+            save_data(cats)
+            categories.clear()
+            categories.update(cats)
+        kb = [[InlineKeyboardButton("📂 الأقسام", callback_data="ADM:cats")],
+              [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
+        await smart_edit(query.message, f"✅ *تم حذف القسم*\n\n_{cat}_",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:offers":
         offers = load_offers()
-        lines = "\n".join(
-            f"  {i+1}.  *{o['name']}*  —  {o['price']}  ({o['qty']})"
-            for i, o in enumerate(offers)
-        ) if offers else "  _لا توجد عروض بعد_"
+        lines = "\n".join(f"  {i+1}.  *{o['name']}*  —  {o['price']}  ({o['qty']})" for i, o in enumerate(offers)) if offers else "  _لا توجد عروض بعد_"
         kb = [
-            [InlineKeyboardButton("➕ إضافة عرض",  callback_data="ADM:offer_add"),
-             InlineKeyboardButton("🗑️ حذف عرض",   callback_data="ADM:offer_del")],
-            [InlineKeyboardButton("↩️ رجوع",        callback_data="ADM:home")],
+            [InlineKeyboardButton("➕ إضافة عرض", callback_data="ADM:offer_add"),
+             InlineKeyboardButton("🗑️ حذف عرض",  callback_data="ADM:offer_del")],
+            [InlineKeyboardButton("↩️ رجوع", callback_data="ADM:home")],
         ]
-        await smart_edit(query.message,
-            f"🔥 *العروض*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}",
+        await smart_edit(query.message, f"🔥 *العروض*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data == "ADM:offer_add":
         user_data[uid] = {"mode": "adm_offer_add", "step": "name"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:offers")]]
-        await smart_edit(query.message,
-            "➕ *عرض جديد*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n*الخطوة 1/4*  —  أدخل اسم المنتج:",
+        await smart_edit(query.message, "➕ *عرض جديد*\n\n*الخطوة 1/4*  —  أدخل اسم المنتج:",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data == "ADM:offer_del":
         offers = load_offers()
         if not offers:
-            await query.answer("لا توجد عروض للحذف!", show_alert=True); return
+            await query.answer("لا توجد عروض!", show_alert=True); return
         kb = [[InlineKeyboardButton(f"▸  {o['name']}  —  {o['price']}", callback_data=f"ADM:offer_del_confirm:{i}")]
               for i, o in enumerate(offers)]
         kb.append([InlineKeyboardButton("↩️ رجوع", callback_data="ADM:offers")])
-        await smart_edit(query.message,
-            "🗑️ *حذف عرض*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر العرض الذي تريد حذفه:",
+        await smart_edit(query.message, "🗑️ *حذف عرض*\n\nاختر العرض:",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
-
     if data.startswith("ADM:offer_del_confirm:"):
         idx = int(data.split(":")[-1])
         offers = load_offers()
         if idx < len(offers):
             name = offers.pop(idx)["name"]
             save_offers(offers)
-            kb = [[InlineKeyboardButton("➕ إضافة عرض",   callback_data="ADM:offer_add")],
-                  [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-            await smart_edit(query.message,
-                f"✅ *تم الحذف*\n\nعرض _{name}_ حُذف بنجاح",
+            kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
+            await smart_edit(query.message, f"✅ *تم الحذف*\n\n_{name}_",
                 reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
     if data == "ADM:broadcast":
         user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]]
-        await smart_edit(query.message,
-            msg_broadcast_sent(len(subscribers)),
+        await smart_edit(query.message, msg_broadcast_sent(len(subscribers)),
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:users": await show_users_list(query, 0); return
@@ -1272,11 +1102,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "ADM:users_stats": await show_users_stats(query); return
 
     if data == "ADM:stats":
-        lines = "\n".join(f"  ▸  *{n}*:  {len(c['products'])} منتج" for n, c in categories.items())
-        total = sum(len(c["products"]) for c in categories.values())
+        cats = load_data()
+        lines = "\n".join(f"  ▸  *{n}*:  {len(c['products'])} منتج" for n, c in cats.items())
+        total = sum(len(c["products"]) for c in cats.values())
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
         await smart_edit(query.message,
-            f"📊 *إحصائيات المتجر*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}\n\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n📦  الإجمالي:     *{total}*\n👥  المشتركون:   *{len(subscribers)}*",
+            f"📊 *إحصائيات المتجر*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n{lines}\n\n📦  الإجمالي: *{total}*\n👥  المشتركون: *{len(subscribers)}*",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
 
@@ -1286,55 +1117,68 @@ async def do_confirm_order(query, context):
     if not sess:
         await smart_edit(query.message, MSG_ORDER_EXPIRED, parse_mode="Markdown")
         return
-
     uname = query.from_user.username or "—"
     fname = query.from_user.first_name or "—"
-
     if sess.get("mode") == "order_cart":
         items_txt = "".join(f"  ▸  {i['name']} × {i['qty']}  ({i['price']})\n" for i in sess["cart_items"])
     else:
         items_txt = f"  ▸  {sess.get('product_name','—')}  ({sess.get('product_price','—')})\n"
-
-    order_id = create_order(uid, fname, sess)
-    logger.info(f"📦 طلب جديد #{order_id} — {uid}")
-
+    order_id  = create_order(uid, fname, sess)
     admin_txt = msg_order_admin(order_id, sess, items_txt, uname, uid)
-
-    order_kb = [
+    order_kb  = [
         [InlineKeyboardButton("✅  تأكيد الطلب", callback_data=f"ORDER_CONFIRM:{order_id}"),
          InlineKeyboardButton("❌  إلغاء الطلب", callback_data=f"ORDER_CANCEL:{order_id}")],
         [InlineKeyboardButton("👤  تفاصيل العميل", callback_data=f"ORDER_USER:{uid}")]
     ]
-
     if ORDERS_GROUP_ID:
         try:
             await context.bot.send_message(ORDERS_GROUP_ID, admin_txt,
                 parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(order_kb))
         except Exception as e:
             logger.error(f"⚠️ خطأ إرسال المجموعة: {e}")
-
     for rid in set([ADMIN_ID, ORDERS_RECEIVER_ID]):
         if rid:
             try: await context.bot.send_message(rid, admin_txt, parse_mode="Markdown")
             except Exception as e: logger.error(f"⚠️ خطأ إرسال {rid}: {e}")
-
-    users = load_users()
-    if str(uid) in users:
-        users[str(uid)]["total_orders"] = users[str(uid)].get("total_orders", 0) + 1
-        save_users(users)
-
     user_data.pop(uid, None)
     if sess.get("mode") == "order_cart":
         user_carts[uid] = []
-
     kb = [[InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME"),
            InlineKeyboardButton("📞 تواصل",    callback_data="CONTACT")]]
-    await smart_edit(
-        query.message,
+    await smart_edit(query.message,
         msg_order_confirm_customer(order_id, items_txt, sess),
-        reply_markup=InlineKeyboardMarkup(kb),
-        parse_mode="Markdown"
-    )
+        reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+
+
+async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await security_check(update):
+        return
+    uid  = update.effective_user.id
+    sess = user_data.get(uid)
+    if not sess:
+        return
+
+    # ✅ تحويل file_id إلى رابط URL حقيقي
+    file_id  = update.message.photo[-1].file_id
+    tg_file  = await context.bot.get_file(file_id)
+    photo_url = tg_file.file_path  # رابط https مباشر يشتغل في المتصفح
+
+    if sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
+        await _adm_save_new_product(update, uid, photo_url, is_url=True)
+        return
+
+    if sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
+        cat, idx = sess["category"], sess["prod_idx"]
+        cats = load_data()
+        cats[cat]["products"][idx]["photo"] = photo_url
+        save_data(cats)
+        categories.update(cats)
+        user_data.pop(uid, None)
+        kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
+        await update.message.reply_text(
+            "✅ *تم تحديث الصورة بنجاح*",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
+        )
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1345,107 +1189,59 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     save_user_info(uid, update.effective_user, context)
 
     if text == "🏠 الرئيسية":
-        kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in categories]
+        cats = load_data()
+        kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in cats]
         kb.append([InlineKeyboardButton("🔥 العروض", callback_data="OFFERS"),
                    InlineKeyboardButton("📞 تواصل",  callback_data="CONTACT")])
-        await update.message.reply_text(
-            "🏪 *تجارة الجملة للإكسسوارات*\n\n👇 اختر قسماً:",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
-
+        await update.message.reply_text("🏪 *تجارة الجملة للإكسسوارات*\n\n👇 اختر قسماً:",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
     if text == "📦 الأقسام":
-        kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in categories]
+        cats = load_data()
+        kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in cats]
         kb.append([InlineKeyboardButton("↩️ الرئيسية", callback_data="HOME")])
-        await update.message.reply_text(
-            "📦 *الأقسام*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nاختر القسم:",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
-
+        await update.message.reply_text("📦 *الأقسام*\n\nاختر القسم:",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
     if text == "🔥 العروض":
         kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
-              [InlineKeyboardButton("🏠 الرئيسية",       callback_data="HOME")]]
-        await update.message.reply_text(
-            build_offers_msg(), reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
-
+              [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
+        await update.message.reply_text(build_offers_msg(),
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
     if text == "📞 تواصل معنا":
         kb = [[InlineKeyboardButton("💬 واتساب", url="https://wa.me/213555123456")],
               [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
-        await update.message.reply_text(
-            CONTACT_MSG, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
-
+        await update.message.reply_text(CONTACT_MSG,
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
     if text == "🛒 سلة المشتريات":
         cart = user_carts.get(uid, [])
         if not cart:
             kb = [[InlineKeyboardButton("📦 تصفح المنتجات", callback_data="CATS")]]
-            await update.message.reply_text(
-                "🛒 *السلة فارغة*\n\nأضف منتجات من الكتالوج للبدء",
-                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-            )
+            await update.message.reply_text("🛒 *السلة فارغة*",
+                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         else:
             txt, _ = msg_cart(cart)
-            kb = [[InlineKeyboardButton("✅ تأكيد الطلب",  callback_data="CHECKOUT")],
-                  [InlineKeyboardButton("🗑️ إفراغ السلة",  callback_data="CCLEAR")],
+            kb = [[InlineKeyboardButton("✅ تأكيد الطلب", callback_data="CHECKOUT")],
+                  [InlineKeyboardButton("🗑️ إفراغ السلة", callback_data="CCLEAR")],
                   [InlineKeyboardButton("📦 تصفح المنتجات", callback_data="CATS")]]
             await update.message.reply_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
-
     if text == "⚙️ لوحة التحكم":
-        if is_admin(uid):
-            await admin_home(update.message)
-        else:
-            logger.warning(f"⛔ غير مصرح لوحة التحكم — {uid}")
-            await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown")
+        if is_admin(uid): await admin_home(update.message)
+        else: await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown")
         return
-
     if text == "📢 إشعار جماعي":
         if is_admin(uid):
             user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
-            await update.message.reply_text(
-                msg_broadcast_sent(len(subscribers)),
+            await update.message.reply_text(msg_broadcast_sent(len(subscribers)),
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]]),
-                parse_mode="Markdown"
-            )
+                parse_mode="Markdown")
         return
 
     sess = user_data.get(uid)
     if sess:
         await handle_session_text(update, context, uid, text, sess)
         return
-
-    await update.message.reply_text(
-        "اكتب /start للبدء من جديد",
-        reply_markup=kb_admin() if is_admin(uid) else kb_user()
-    )
-
-
-async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not await security_check(update):
-        return
-    uid  = update.effective_user.id
-    sess = user_data.get(uid)
-    if not sess:
-        return
-    file_id = update.message.photo[-1].file_id
-
-    if sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
-        tg_file   = await context.bot.get_file(file_id)
-        photo_url = tg_file.file_path
-        await _adm_save_new_product(update, uid, photo_url, is_url=True)
-        return
-
-    if sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
-        cat, idx = sess["category"], sess["prod_idx"]
-        tg_file = await context.bot.get_file(file_id)
-        categories[cat]["products"][idx]["photo"] = tg_file.file_path
-        save_data(categories)
-        user_data.pop(uid, None)
-        kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await update.message.reply_text(
-            "✅ *تم تحديث الصورة بنجاح*",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        )
+    await update.message.reply_text("اكتب /start للبدء",
+        reply_markup=kb_admin() if is_admin(uid) else kb_user())
 
 
 async def handle_session_text(update, context, uid, text, sess):
@@ -1455,158 +1251,117 @@ async def handle_session_text(update, context, uid, text, sess):
     if mode in ("order_single", "order_cart"):
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="CANCEL")]])
         if step == "name":
-            sess["cust_name"] = sanitize_text(text, 80)
-            sess["step"] = "wilaya"
-            await update.message.reply_text(
-                msg_order_step(2, 4, "أدخل *اسم الولاية*"),
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+            sess["cust_name"] = sanitize_text(text, 80); sess["step"] = "wilaya"
+            await update.message.reply_text(msg_order_step(2, 4, "أدخل *اسم الولاية*"),
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "wilaya":
-            sess["wilaya"] = sanitize_text(text, 50)
-            sess["step"] = "phone"
-            await update.message.reply_text(
-                msg_order_step(3, 4, "أدخل *رقم هاتفك*", "مثال:  0555 123 456"),
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+            sess["wilaya"] = sanitize_text(text, 50); sess["step"] = "phone"
+            await update.message.reply_text(msg_order_step(3, 4, "أدخل *رقم هاتفك*", "مثال:  0555 123 456"),
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "phone":
             if not is_valid_phone(text):
-                await update.message.reply_text(MSG_PHONE_INVALID, parse_mode="Markdown")
-                return
-            sess["phone"] = sanitize_text(text, 20)
-            sess["step"]  = "quantity"
-            min_q = sess.get("min_qty", "—")
+                await update.message.reply_text(MSG_PHONE_INVALID, parse_mode="Markdown"); return
+            sess["phone"] = sanitize_text(text, 20); sess["step"] = "quantity"
             await update.message.reply_text(
-                msg_order_step(4, 4, "أدخل *الكمية* المطلوبة", f"الكمية الدنيا: {min_q}"),
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+                msg_order_step(4, 4, "أدخل *الكمية* المطلوبة", f"الكمية الدنيا: {sess.get('min_qty','—')}"),
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "quantity":
             if not is_valid_quantity(text):
-                await update.message.reply_text(MSG_QTY_INVALID, parse_mode="Markdown")
-                return
-            sess["quantity"] = sanitize_text(text, 20)
-            sess["step"] = "confirming"
+                await update.message.reply_text(MSG_QTY_INVALID, parse_mode="Markdown"); return
+            sess["quantity"] = sanitize_text(text, 20); sess["step"] = "confirming"
             items_txt = (
                 "".join(f"  ▸  {i['name']} × {i['qty']}\n" for i in sess["cart_items"])
                 if sess.get("mode") == "order_cart"
                 else f"  ▸  {sess.get('product_name','—')}  ({sess.get('product_price','—')})\n"
             )
-            kb = [
-                [InlineKeyboardButton("✅  نعم، أكّد الطلب", callback_data="CONFIRM_ORDER")],
-                [InlineKeyboardButton("✕  إلغاء",            callback_data="CANCEL")],
-            ]
-            await update.message.reply_text(
-                msg_order_summary(items_txt, sess),
-                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-            )
+            kb = [[InlineKeyboardButton("✅  نعم، أكّد الطلب", callback_data="CONFIRM_ORDER")],
+                  [InlineKeyboardButton("✕  إلغاء", callback_data="CANCEL")]]
+            await update.message.reply_text(msg_order_summary(items_txt, sess),
+                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
     if mode == "adm_add":
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]])
         steps = {
-            "prod_name":  ("new_name",   "prod_price",  "100", "*الخطوة 2/5*  —  أدخل السعر:\n_مثال: 1500 دج_"),
-            "prod_price": ("new_price",  "prod_minqty", "50",  "*الخطوة 3/5*  —  أدخل الكمية الدنيا:\n_مثال: 6 قطع_"),
+            "prod_name":  ("new_name",   "prod_price",  "100", "*الخطوة 2/5*  —  أدخل السعر:"),
+            "prod_price": ("new_price",  "prod_minqty", "50",  "*الخطوة 3/5*  —  أدخل الكمية الدنيا:"),
             "prod_minqty":("new_minqty", "prod_desc",   "50",  "*الخطوة 4/5*  —  أدخل وصف المنتج:"),
             "prod_desc":  ("new_desc",   "prod_photo",  "500", "*الخطوة 5/5*  —  أرسل صورة المنتج أو رابط URL:"),
         }
         if step in steps:
             key, next_step, max_l, prompt = steps[step]
-            sess[key]   = sanitize_text(text, int(max_l))
-            sess["step"] = next_step
+            sess[key] = sanitize_text(text, int(max_l)); sess["step"] = next_step
             await update.message.reply_text(prompt, reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "prod_photo":
             if not is_safe_url(text):
-                await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown")
-                return
+                await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown"); return
             await _adm_save_new_product(update, uid, text, is_url=True)
         return
 
     if mode == "adm_edit" and step == "value":
         cat, idx, field = sess["category"], sess["prod_idx"], sess["field"]
         if field == "photo" and not is_safe_url(text):
-            await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown")
-            return
-        categories[cat]["products"][idx][field] = sanitize_text(text, 500)
-        save_data(categories)
+            await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown"); return
+        cats = load_data()
+        cats[cat]["products"][idx][field] = sanitize_text(text, 500)
+        save_data(cats)
+        categories.update(cats)
         user_data.pop(uid, None)
-        labels = {"name":"الاسم","price":"السعر","min_qty":"الكمية الدنيا","description":"الوصف","photo":"الصورة"}
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await update.message.reply_text(
-            f"✅ *تم التحديث*\n\n{labels.get(field,field)} تم تغييره إلى:\n`{text}`",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"✅ *تم التحديث*\n\n`{text}`",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
     if mode == "adm_cat_add" and step == "cat_name":
         cat_name = sanitize_text(text, 50)
         icon = cat_name.split()[0] if cat_name.split() else "📦"
-        categories[cat_name] = {"icon": icon, "products": []}
-        save_data(categories)
+        cats = load_data()
+        cats[cat_name] = {"icon": icon, "products": []}
+        save_data(cats)
+        categories.update(cats)
         user_data.pop(uid, None)
         kb = [[InlineKeyboardButton("➕ أضف منتجاً", callback_data=f"ADM:add_selcat:{cat_name}")],
               [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await update.message.reply_text(
-            f"✅ *تم إضافة القسم*\n\n_{cat_name}_ جاهز الآن لاستقبال المنتجات",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"✅ *تم إضافة القسم*\n\n_{cat_name}_",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
     if mode == "adm_offer_add":
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:offers")]])
         if step == "name":
-            sess["offer_name"] = sanitize_text(text, 100)
-            sess["step"] = "price"
-            await update.message.reply_text(
-                "*الخطوة 2/4*  —  أدخل السعر الجديد:\n_مثال: 700 دج_",
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+            sess["offer_name"] = sanitize_text(text, 100); sess["step"] = "price"
+            await update.message.reply_text("*الخطوة 2/4*  —  أدخل السعر الجديد:",
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "price":
-            sess["offer_price"] = sanitize_text(text, 50)
-            sess["step"] = "old_price"
-            await update.message.reply_text(
-                "*الخطوة 3/4*  —  أدخل السعر القديم _(اختياري)_:\nأرسل `-` للتخطي",
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+            sess["offer_price"] = sanitize_text(text, 50); sess["step"] = "old_price"
+            await update.message.reply_text("*الخطوة 3/4*  —  أدخل السعر القديم _(اختياري)_:\nأرسل `-` للتخطي",
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "old_price":
             sess["offer_old_price"] = "" if text.strip() == "-" else sanitize_text(text, 50)
             sess["step"] = "qty"
-            await update.message.reply_text(
-                "*الخطوة 4/4*  —  أدخل الكمية الدنيا:\n_مثال: +12 قطعة_",
-                reply_markup=cancel_kb, parse_mode="Markdown"
-            )
+            await update.message.reply_text("*الخطوة 4/4*  —  أدخل الكمية الدنيا:",
+                reply_markup=cancel_kb, parse_mode="Markdown")
         elif step == "qty":
             offers = load_offers()
             if len(offers) >= 50:
-                await update.message.reply_text(
-                    "⚠️ *الحد الأقصى للعروض هو 50*\n\nاحذف عرضاً قديماً أولاً",
-                    parse_mode="Markdown"
-                )
-                user_data.pop(uid, None)
-                return
+                await update.message.reply_text("⚠️ الحد الأقصى 50 عرض", parse_mode="Markdown")
+                user_data.pop(uid, None); return
             offers.append({
-                "name":      sess["offer_name"],
-                "price":     sess["offer_price"],
-                "old_price": sess.get("offer_old_price", ""),
-                "qty":       sanitize_text(text, 50),
+                "name": sess["offer_name"], "price": sess["offer_price"],
+                "old_price": sess.get("offer_old_price", ""), "qty": sanitize_text(text, 50),
             })
             save_offers(offers)
             user_data.pop(uid, None)
-            kb = [
-                [InlineKeyboardButton("➕ إضافة عرض آخر", callback_data="ADM:offer_add")],
-                [InlineKeyboardButton("↩️ لوحة التحكم",   callback_data="ADM:home")],
-            ]
-            await update.message.reply_text(
-                f"✅ *تم إضافة العرض*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n🔖  *{sess['offer_name']}*\n💰  {sess['offer_price']}\n📦  {text}",
-                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-            )
+            kb = [[InlineKeyboardButton("➕ إضافة عرض آخر", callback_data="ADM:offer_add")],
+                  [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
+            await update.message.reply_text(f"✅ *تم إضافة العرض*\n\n*{sess['offer_name']}*",
+                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
     if mode == "adm_broadcast" and step == "msg":
         broadcast_text = sanitize_text(text, 1000)
         ok = fail = 0
-        await update.message.reply_text(
-            f"📤 _جاري الإرسال لـ {len(subscribers)} مشترك..._",
-            parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"📤 _جاري الإرسال لـ {len(subscribers)} مشترك..._", parse_mode="Markdown")
         for sid in list(subscribers):
             try:
                 await context.bot.send_message(sid, msg_broadcast_wrapper(broadcast_text), parse_mode="Markdown")
@@ -1614,11 +1369,8 @@ async def handle_session_text(update, context, uid, text, sess):
             except Exception:
                 fail += 1
         user_data.pop(uid, None)
-        logger.info(f"📢 بث جماعي — نجح: {ok}، فشل: {fail}")
-        await update.message.reply_text(
-            f"📢 *اكتمل الإرسال*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n✅  نجح:  *{ok}*\n❌  فشل:  *{fail}*",
-            parse_mode="Markdown"
-        )
+        await update.message.reply_text(f"📢 *اكتمل الإرسال*\n\n✅  نجح: *{ok}*\n❌  فشل: *{fail}*",
+            parse_mode="Markdown")
 
 
 async def _adm_save_new_product(update, uid, photo_val, is_url):
@@ -1631,67 +1383,56 @@ async def _adm_save_new_product(update, uid, photo_val, is_url):
         "description": sess["new_desc"],
         "photo":       photo_val,
     }
-    categories[cat]["products"].append(new_prod)
-    save_data(categories)
+    cats = load_data()
+    cats[cat]["products"].append(new_prod)
+    save_data(cats)
+    categories.update(cats)
     user_data.pop(uid, None)
     logger.info(f"➕ منتج جديد: {new_prod['name']} في {cat}")
     kb = [[InlineKeyboardButton("➕ إضافة منتج آخر", callback_data="ADM:add_prod")],
-          [InlineKeyboardButton("↩️ لوحة التحكم",    callback_data="ADM:home")]]
+          [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
     await update.message.reply_text(
-        f"✅ *تم الإضافة بنجاح*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📦  *{new_prod['name']}*\n💰  {new_prod['price']}\n📦  الكمية الدنيا: {new_prod['min_qty']}\n📂  القسم: {cat}",
+        f"✅ *تم الإضافة بنجاح*\n\n📦  *{new_prod['name']}*\n💰  {new_prod['price']}\n📂  {cat}",
         reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
     )
 
 
 async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
-        await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown")
-        return
+        await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown"); return
     if not context.args:
-        await update.message.reply_text("الاستخدام:  /broadcast رسالتك هنا")
-        return
+        await update.message.reply_text("الاستخدام:  /broadcast رسالتك هنا"); return
     msg  = sanitize_text(" ".join(context.args), 1000)
     ok = fail = 0
-    await update.message.reply_text(f"📤 _جاري الإرسال لـ {len(subscribers)} مشترك..._", parse_mode="Markdown")
+    await update.message.reply_text(f"📤 _جاري الإرسال..._", parse_mode="Markdown")
     for sid in list(subscribers):
         try:
             await context.bot.send_message(sid, msg_broadcast_wrapper(msg), parse_mode="Markdown")
             ok += 1
         except Exception:
             fail += 1
-    await update.message.reply_text(
-        f"📢 *اكتمل الإرسال*\n\n✅  نجح: {ok}\n❌  فشل: {fail}",
-        parse_mode="Markdown"
-    )
+    await update.message.reply_text(f"📢 *اكتمل الإرسال*\n\n✅  نجح: {ok}\n❌  فشل: {fail}", parse_mode="Markdown")
 
 
 async def error_handler(update, context):
     import telegram.error as tg_err
     err = context.error
     if isinstance(err, (tg_err.TimedOut, tg_err.NetworkError, tg_err.RetryAfter)):
-        logger.warning(f"⚠️ خطأ شبكة: {err}")
-        return
+        logger.warning(f"⚠️ خطأ شبكة: {err}"); return
     logger.error(f"❌ خطأ غير متوقع: {err}", exc_info=True)
 
 
-# ══════════════════════════════════════════════
-# 🌐 تشغيل Flask API في خيط منفصل
-# ══════════════════════════════════════════════
 def start_api_server(bot_instance=None, loop=None):
     try:
         from api_server import create_app
         flask_app = create_app()
-
         if bot_instance and loop:
             flask_app.set_bot_instance(bot_instance, subscribers, loop, _banned_users)
-
         host = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
         port = int(os.environ.get("PORT", os.environ.get("DASHBOARD_PORT", 5000)))
-
         t = threading.Thread(
             target=lambda: flask_app.run(host=host, port=port, debug=False, use_reloader=False),
-            daemon=True,
-            name="FlaskAPI"
+            daemon=True, name="FlaskAPI"
         )
         t.start()
         logger.info(f"🌐 Dashboard API يعمل على http://{host}:{port}")
@@ -1701,16 +1442,11 @@ def start_api_server(bot_instance=None, loop=None):
         return None
 
 
-# ══════════════════════════════════════════════
-# 🚀 تشغيل البوت  ← هنا التعديل الرئيسي
-# ══════════════════════════════════════════════
 def main():
     import asyncio
     from telegram.request import HTTPXRequest
-
     request = HTTPXRequest(connect_timeout=30, read_timeout=30, write_timeout=30, pool_timeout=30)
     app = ApplicationBuilder().token(TOKEN).request(request).build()
-
     app.add_handler(CommandHandler("start",     cmd_start))
     app.add_handler(CommandHandler("admin",     cmd_admin))
     app.add_handler(CommandHandler("broadcast", cmd_broadcast))
@@ -1720,24 +1456,14 @@ def main():
     app.add_handler(MessageHandler(filters.PHOTO,                   on_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(error_handler)
-
-    # ── إنشاء loop جديد ونربطه بالـ Flask ──────
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-
-    # ── تشغيل Flask API مع تمرير loop الصحيح ──
     start_api_server(bot_instance=app.bot, loop=loop)
-
     print("┌──────────────────────────────────────┐")
-    print("│  🤖  بوت الجملة للإكسسوارات          │")
-    print("│  ✅  النسخة المربوطة باللوحة تعمل     │")
-    print("│  🌐  Dashboard API → http://127.0.0.1:5000 │")
-    print("│  🔒  التوكن محمي في .env              │")
-    print("│  🛡️  Rate Limiting فعّال               │")
-    print("│  📋  السجلات في bot.log               │")
+    print("│  🤖  بوت الجملة + MongoDB Atlas ✅    │")
+    print("│  🌐  Dashboard API جاهز               │")
+    print("│  🗄️  البيانات محفوظة للأبد ✅          │")
     print("└──────────────────────────────────────┘")
-
-    # ── تشغيل البوت على نفس الـ loop ───────────
     loop.run_until_complete(app.run_polling(drop_pending_updates=True, timeout=30))
 
 
