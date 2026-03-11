@@ -380,6 +380,11 @@ def create_app() -> Flask:
             "version": "1.0.0"
         })
 
+    @app.route("/api/debug/products")
+    def debug_products():
+        cats = _load(DATA_FILE, {})
+        return jsonify(cats)
+
     return app
 
 
