@@ -1430,15 +1430,12 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     file_id = update.message.photo[-1].file_id
 
     if sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
-        tg_file   = await context.bot.get_file(file_id)
-        photo_url = tg_file.file_path
-        await _adm_save_new_product(update, uid, photo_url, is_url=True)
+        await _adm_save_new_product(update, uid, file_id, is_url=False)
         return
 
     if sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
         cat, idx = sess["category"], sess["prod_idx"]
-        tg_file = await context.bot.get_file(file_id)
-        categories[cat]["products"][idx]["photo"] = tg_file.file_path
+        categories[cat]["products"][idx]["photo"] = file_id
         save_data(categories)
         user_data.pop(uid, None)
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
