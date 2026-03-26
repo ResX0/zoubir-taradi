@@ -51,14 +51,15 @@ def load_env():
 load_env()
 
 TOKEN              = os.environ.get("BOT_TOKEN", "")
-ADMIN_ID           = int(os.environ.get("ADMIN_ID", "0"))
+ADMIN_IDS          = [int(x) for x in os.environ.get("ADMIN_IDS", os.environ.get("ADMIN_ID", "0")).split(",") if x.strip()]
+ADMIN_ID           = ADMIN_IDS[0] if ADMIN_IDS else 0
 ORDERS_RECEIVER_ID = int(os.environ.get("ORDERS_RECEIVER_ID", "0"))
 GROUP_CHAT_ID      = int(os.environ.get("GROUP_CHAT_ID", "0"))
 
 if not TOKEN:
     raise RuntimeError("❌ BOT_TOKEN غير موجود! أضفه في ملف .env")
-if not ADMIN_ID:
-    raise RuntimeError("❌ ADMIN_ID غير موجود! أضفه في ملف .env")
+if not ADMIN_IDS:
+    raise RuntimeError("❌ ADMIN_IDS غير موجود! أضفه في ملف .env")
 
 DATA_FILE       = "products_data.json"
 USERS_FILE      = "users_data.json"
@@ -498,7 +499,7 @@ subscribers: set = _load_subscribers()
 logger.info(f"📋 تم تحميل {len(subscribers)} مشترك من الملف")
 
 def is_admin(uid):
-    return int(uid) == int(ADMIN_ID)
+    return int(uid) in ADMIN_IDS
 
 
 async def security_check(update: Update) -> bool:
@@ -1313,7 +1314,7 @@ async def do_confirm_order(query, context):
         except Exception as e:
             logger.error(f"⚠️ خطأ إرسال المجموعة: {e}")
 
-    for rid in set([ADMIN_ID, ORDERS_RECEIVER_ID]):
+    for rid in set(ADMIN_IDS + [ORDERS_RECEIVER_ID]):
         if rid:
             try: await context.bot.send_message(rid, admin_txt, parse_mode="Markdown")
             except Exception as e: logger.error(f"⚠️ خطأ إرسال {rid}: {e}")
