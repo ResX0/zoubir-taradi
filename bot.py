@@ -870,26 +870,18 @@ async def adm_pick_prod(query, action_prefix, cat_name, title, back_cb):
 async def show_users_list(query, page=0):
     users = load_users()
     users_list = sorted(users.values(), key=lambda x: x.get("joined_date",""), reverse=True)
-    
     if not users_list:
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        # ✅ استخدام reply بدل edit عند الفشل
-        try:
-            await query.message.edit_text(
-                "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
-                reply_markup=InlineKeyboardMarkup(kb),
-                parse_mode="Markdown"
-            )
-        except Exception:
-            await query.message.reply_text(
-                "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
-                reply_markup=InlineKeyboardMarkup(kb),
-                parse_mode="Markdown"
-            )
+        await smart_edit(
+            query.message,
+            "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
+            reply_markup=InlineKeyboardMarkup(kb),
+            parse_mode="Markdown"
+        )
         return
 
-    per_page    = 10
-    start       = page * per_page
+    per_page   = 10
+    start      = page * per_page
     total_pages = (len(users_list) + per_page - 1) // per_page
 
     txt = (
@@ -899,10 +891,10 @@ async def show_users_list(query, page=0):
     )
 
     for idx, u in enumerate(users_list[start:start+per_page], start=start+1):
-        uname  = f"@{u['username']}" if u.get('username') and u['username'] != "—" else "—"
+        uname = f"@{u['username']}" if u['username'] != "—" else "—"
         banned = "  🔒" if u['id'] in _banned_users else ""
         txt += (
-            f"*{idx}. {u.get('first_name','—')} {u.get('last_name','')}*{banned}\n"
+            f"*{idx}. {u['first_name']} {u.get('last_name','')}*{banned}\n"
             f"  {uname}  •  `{u['id']}`\n"
             f"  📅  {u.get('joined_date','—')}\n\n"
         )
@@ -920,14 +912,7 @@ async def show_users_list(query, page=0):
         InlineKeyboardButton("↩️ رجوع",     callback_data="ADM:home"),
     ])
 
-    # ✅ محاولة edit أولاً، وإن فشلت نرسل رسالة جديدة
-    try:
-        await query.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
-    except Exception:
-        try:
-            await query.message.reply_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
-        except Exception as e:
-            logger.error(f"❌ خطأ show_users_list: {e}")
+    await smart_edit(query.message, txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
 
 async def show_users_stats(query):
     users = load_users()
@@ -1173,9 +1158,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rest = data[len("ADM:del_confirm:"):]
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
-        fresh = load_data()
-        categories.clear()
-        categories.update(fresh)
         name = categories[cat]["products"].pop(idx)["name"]
         save_data(categories)
         logger.info(f"🗑️ حُذف: {name}")
@@ -1541,17 +1523,6 @@ async def handle_session_text(update, context, uid, text, sess):
         if field == "photo" and not is_safe_url(text):
             await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown")
             return
-        
-        # ✅ أعد تحميل البيانات من الملف أولاً قبل التعديل
-        fresh = load_data()
-        categories.clear()
-        categories.update(fresh)
-        
-        if cat not in categories or idx >= len(categories[cat]["products"]):
-            await update.message.reply_text("❌ المنتج غير موجود!", parse_mode="Markdown")
-            user_data.pop(uid, None)
-            return
-        
         categories[cat]["products"][idx][field] = sanitize_text(text, 500)
         save_data(categories)
         user_data.pop(uid, None)
@@ -1559,6 +1530,20 @@ async def handle_session_text(update, context, uid, text, sess):
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
         await update.message.reply_text(
             f"✅ *تم التحديث*\n\n{labels.get(field,field)} تم تغييره إلى:\n`{text}`",
+            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
+        )
+        return
+
+    if mode == "adm_cat_add" and step == "cat_name":
+        cat_name = sanitize_text(text, 50)
+        icon = cat_name.split()[0] if cat_name.split() else "📦"
+        categories[cat_name] = {"icon": icon, "products": []}
+        save_data(categories)
+        user_data.pop(uid, None)
+        kb = [[InlineKeyboardButton("➕ أضف منتجاً", callback_data=f"ADM:add_selcat:{cat_name}")],
+              [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
+        await update.message.reply_text(
+            f"✅ *تم إضافة القسم*\n\n_{cat_name}_ جاهز الآن لاستقبال المنتجات",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
         )
         return
@@ -1637,12 +1622,6 @@ async def handle_session_text(update, context, uid, text, sess):
 async def _adm_save_new_product(update, uid, photo_val, is_url):
     sess = user_data.get(uid, {})
     cat  = sess["category"]
-    
-    # ✅ أعد تحميل البيانات من الملف أولاً
-    fresh = load_data()
-    categories.clear()
-    categories.update(fresh)
-    
     new_prod = {
         "name":        sess["new_name"],
         "price":       sess["new_price"],
