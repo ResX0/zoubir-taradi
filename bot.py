@@ -870,18 +870,26 @@ async def adm_pick_prod(query, action_prefix, cat_name, title, back_cb):
 async def show_users_list(query, page=0):
     users = load_users()
     users_list = sorted(users.values(), key=lambda x: x.get("joined_date",""), reverse=True)
+    
     if not users_list:
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await smart_edit(
-            query.message,
-            "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
-            reply_markup=InlineKeyboardMarkup(kb),
-            parse_mode="Markdown"
-        )
+        # ✅ استخدام reply بدل edit عند الفشل
+        try:
+            await query.message.edit_text(
+                "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
+                reply_markup=InlineKeyboardMarkup(kb),
+                parse_mode="Markdown"
+            )
+        except Exception:
+            await query.message.reply_text(
+                "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
+                reply_markup=InlineKeyboardMarkup(kb),
+                parse_mode="Markdown"
+            )
         return
 
-    per_page   = 10
-    start      = page * per_page
+    per_page    = 10
+    start       = page * per_page
     total_pages = (len(users_list) + per_page - 1) // per_page
 
     txt = (
@@ -891,10 +899,10 @@ async def show_users_list(query, page=0):
     )
 
     for idx, u in enumerate(users_list[start:start+per_page], start=start+1):
-        uname = f"@{u['username']}" if u['username'] != "—" else "—"
+        uname  = f"@{u['username']}" if u.get('username') and u['username'] != "—" else "—"
         banned = "  🔒" if u['id'] in _banned_users else ""
         txt += (
-            f"*{idx}. {u['first_name']} {u.get('last_name','')}*{banned}\n"
+            f"*{idx}. {u.get('first_name','—')} {u.get('last_name','')}*{banned}\n"
             f"  {uname}  •  `{u['id']}`\n"
             f"  📅  {u.get('joined_date','—')}\n\n"
         )
@@ -912,7 +920,14 @@ async def show_users_list(query, page=0):
         InlineKeyboardButton("↩️ رجوع",     callback_data="ADM:home"),
     ])
 
-    await smart_edit(query.message, txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+    # ✅ محاولة edit أولاً، وإن فشلت نرسل رسالة جديدة
+    try:
+        await query.message.edit_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+    except Exception:
+        try:
+            await query.message.reply_text(txt, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        except Exception as e:
+            logger.error(f"❌ خطأ show_users_list: {e}")
 
 async def show_users_stats(query):
     users = load_users()
