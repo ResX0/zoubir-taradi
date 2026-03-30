@@ -1499,7 +1499,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
         ); return
 
-    if text == "🔥 العروض":
+    if text == "🔥 العروض": 
         offers = load_offers()
         if not offers:
             kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
