@@ -1015,11 +1015,134 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show_product(query, cat, int(idx)); return
 
     if data == "OFFERS":
-        kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
-              [InlineKeyboardButton("📞 تواصل",          callback_data="CONTACT")],
-              [InlineKeyboardButton("🏠 الرئيسية",        callback_data="HOME")]]
-        await smart_edit(query.message, build_offers_msg(),
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
+        offers = load_offers()
+        if not offers:
+            # إذا لم تكن هناك عروض، أرسل رسالة نصية عادية
+            kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
+                  [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
+            await smart_edit(query.message,
+                "🔖 *العروض الحصرية*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nلا توجد عروض متاحة حالياً\n\n⏰ تابعونا قريباً لأحدث العروض!",
+                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+            return
+
+        # --- إرسال أول عرض مع صورة ---
+        first_offer = offers[0]
+        caption = f"🔥 *العرض الأول* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+        caption += f"*{first_offer['name']}*\n"
+        if first_offer.get('old_price'):
+            caption += f"~~{first_offer['old_price']}~~  →  *{first_offer['price']}*\n"
+        else:
+            caption += f"💰  *{first_offer['price']}*\n"
+        caption += f"📦  {first_offer['qty']}\n\n"
+        caption += "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n⏰ _العروض محدودة — لا تفوّتها!_"
+
+        # أزرار التنقل بين العروض
+        nav_buttons = []
+        if len(offers) > 1:
+            nav_buttons.append(InlineKeyboardButton("⏩ التالي", callback_data="OFFER_NEXT:0"))
+        nav_buttons.append(InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME"))
+        kb = [nav_buttons,
+              [InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")]]
+
+        # محاولة إرسال الصورة، إذا لم توجد صورة، أرسل النص فقط
+        try:
+            if first_offer.get('photo') and first_offer['photo'].startswith('http'):
+                await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete() # حذف الرسالة القديمة (القائمة)
+            elif first_offer.get('photo'):
+                await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete()
+            else:
+                # إذا لم توجد صورة، استخدم smart_edit كالسابق
+                await smart_edit(query.message, caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        except Exception as e:
+            logger.error(f"خطأ في إرسال صورة العرض: {e}")
+            await smart_edit(query.message, caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        return
+
+        # معالج التنقل بين العروض
+    if data.startswith("OFFER_NEXT:"):
+        current_index = int(data.split(":")[1])
+        offers = load_offers()
+        if not offers:
+            await show_home(query)
+            return
+
+        next_index = (current_index + 1) % len(offers)
+        offer = offers[next_index]
+
+        caption = f"🔥 *العرض {next_index+1}* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+        caption += f"*{offer['name']}*\n"
+        if offer.get('old_price'):
+            caption += f"~~{offer['old_price']}~~  →  *{offer['price']}*\n"
+        else:
+            caption += f"💰  *{offer['price']}*\n"
+        caption += f"📦  {offer['qty']}\n\n"
+        caption += "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n⏰ _العروض محدودة — لا تفوّتها!_"
+
+        nav_buttons = []
+        if len(offers) > 1:
+            nav_buttons.append(InlineKeyboardButton("⏪ السابق", callback_data=f"OFFER_PREV:{next_index}"))
+            nav_buttons.append(InlineKeyboardButton("⏩ التالي", callback_data=f"OFFER_NEXT:{next_index}"))
+        nav_buttons.append(InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME"))
+        kb = [nav_buttons,
+              [InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")]]
+
+        try:
+            if offer.get('photo') and offer['photo'].startswith('http'):
+                await query.message.reply_photo(photo=offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete()
+            elif offer.get('photo'):
+                await query.message.reply_photo(photo=offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete()
+            else:
+                await query.message.edit_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        except Exception as e:
+            logger.error(f"خطأ في التنقل بين العروض: {e}")
+            await query.message.edit_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        return
+
+    if data.startswith("OFFER_PREV:"):
+        current_index = int(data.split(":")[1])
+        offers = load_offers()
+        if not offers:
+            await show_home(query)
+            return
+
+        prev_index = (current_index - 1) % len(offers)
+        offer = offers[prev_index]
+
+        # ... (نفس الكود أعلاه ولكن مع prev_index)
+        caption = f"🔥 *العرض {prev_index+1}* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+        caption += f"*{offer['name']}*\n"
+        if offer.get('old_price'):
+            caption += f"~~{offer['old_price']}~~  →  *{offer['price']}*\n"
+        else:
+            caption += f"💰  *{offer['price']}*\n"
+        caption += f"📦  {offer['qty']}\n\n"
+        caption += "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n⏰ _العروض محدودة — لا تفوّتها!_"
+
+        nav_buttons = [
+            InlineKeyboardButton("⏪ السابق", callback_data=f"OFFER_PREV:{prev_index}"),
+            InlineKeyboardButton("⏩ التالي", callback_data=f"OFFER_NEXT:{prev_index}"),
+            InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")
+        ]
+        kb = [nav_buttons,
+              [InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")]]
+
+        try:
+            if offer.get('photo') and offer['photo'].startswith('http'):
+                await query.message.reply_photo(photo=offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete()
+            elif offer.get('photo'):
+                await query.message.reply_photo(photo=offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+                await query.message.delete()
+            else:
+                await query.message.edit_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        except Exception as e:
+            logger.error(f"خطأ في التنقل بين العروض: {e}")
+            await query.message.edit_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        return
 
     if data == "CONTACT":
         kb = [[InlineKeyboardButton("💬 واتساب", url="https://wa.me/213555123456")],
