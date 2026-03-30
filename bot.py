@@ -404,9 +404,13 @@ def save_users(users):
 
 def save_user_info(user_id, user_obj, context=None):
     users = load_users()
-    if str(user_id) not in users:
-        users[str(user_id)] = {
-            "id": user_id,
+    uid_str = str(user_id)
+    
+    subscribers.add(int(user_id))  # ✅ دائماً أضفه للذاكرة
+    
+    if uid_str not in users:
+        users[uid_str] = {
+            "id": int(user_id),
             "first_name": sanitize_text(user_obj.first_name or "—", 50),
             "last_name":  sanitize_text(user_obj.last_name or "", 50),
             "username":   sanitize_text(user_obj.username or "—", 50),
@@ -414,10 +418,13 @@ def save_user_info(user_id, user_obj, context=None):
             "total_orders": 0,
             "last_active":  datetime.now().strftime("%Y-%m-%d %H:%M"),
         }
+        logger.info(f"👤 مستخدم جديد محفوظ: {user_id}")
     else:
-        users[str(user_id)]["last_active"]  = datetime.now().strftime("%Y-%m-%d %H:%M")
-        users[str(user_id)]["first_name"]   = sanitize_text(user_obj.first_name or users[str(user_id)].get("first_name","—"), 50)
-        users[str(user_id)]["username"]     = sanitize_text(user_obj.username or users[str(user_id)].get("username","—"), 50)
+        users[uid_str]["last_active"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+        users[uid_str]["first_name"]  = sanitize_text(user_obj.first_name or users[uid_str].get("first_name","—"), 50)
+        users[uid_str]["username"]    = sanitize_text(user_obj.username or users[uid_str].get("username","—"), 50)
+        users[uid_str]["id"]          = int(user_id)  # ✅ تأكد أن id محفوظ كرقم
+    
     save_users(users)
 
 def load_orders():
@@ -869,20 +876,30 @@ async def adm_pick_prod(query, action_prefix, cat_name, title, back_cb):
 
 async def show_users_list(query, page=0):
     users = load_users()
-    users_list = sorted(users.values(), key=lambda x: x.get("joined_date",""), reverse=True)
-    if not users_list:
+    logger.info(f"👥 عدد المستخدمين في الملف: {len(users)}")
+
+    if not users:
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
         await smart_edit(
             query.message,
-            "👥 *المستخدمون*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n_لا يوجد مستخدمون بعد_",
+            (
+                "👥 *المستخدمون*\n"
+                "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+                "⚠️ _لا يوجد مستخدمون محفوظون بعد_\n\n"
+                f"💾 المشتركون في الذاكرة: *{len(subscribers)}*\n\n"
+                "_اطلب من مستخدم يكتب /start ليُسجَّل تلقائياً_"
+            ),
             reply_markup=InlineKeyboardMarkup(kb),
             parse_mode="Markdown"
         )
         return
 
-    per_page   = 10
-    start      = page * per_page
-    total_pages = (len(users_list) + per_page - 1) // per_page
+    users_list = sorted(users.values(), key=lambda x: x.get("joined_date", ""), reverse=True)
+
+    per_page    = 10
+    total_pages = max(1, (len(users_list) + per_page - 1) // per_page)
+    page        = min(page, total_pages - 1)
+    start       = page * per_page
 
     txt = (
         f"👥 *المستخدمون*  ({len(users_list)})\n"
@@ -891,11 +908,11 @@ async def show_users_list(query, page=0):
     )
 
     for idx, u in enumerate(users_list[start:start+per_page], start=start+1):
-        uname = f"@{u['username']}" if u['username'] != "—" else "—"
-        banned = "  🔒" if u['id'] in _banned_users else ""
+        uname  = f"@{u['username']}" if u.get('username') not in ("—", None, "") else "—"
+        banned = "  🔒" if int(u.get('id', 0)) in _banned_users else ""
         txt += (
-            f"*{idx}. {u['first_name']} {u.get('last_name','')}*{banned}\n"
-            f"  {uname}  •  `{u['id']}`\n"
+            f"*{idx}. {u.get('first_name','—')} {u.get('last_name','')}*{banned}\n"
+            f"  {uname}  •  `{u.get('id','—')}`\n"
             f"  📅  {u.get('joined_date','—')}\n\n"
         )
 
