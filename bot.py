@@ -1173,6 +1173,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rest = data[len("ADM:del_confirm:"):]
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
+        fresh = load_data()
+        categories.clear()
+        categories.update(fresh)
         name = categories[cat]["products"].pop(idx)["name"]
         save_data(categories)
         logger.info(f"🗑️ حُذف: {name}")
@@ -1538,6 +1541,17 @@ async def handle_session_text(update, context, uid, text, sess):
         if field == "photo" and not is_safe_url(text):
             await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown")
             return
+        
+        # ✅ أعد تحميل البيانات من الملف أولاً قبل التعديل
+        fresh = load_data()
+        categories.clear()
+        categories.update(fresh)
+        
+        if cat not in categories or idx >= len(categories[cat]["products"]):
+            await update.message.reply_text("❌ المنتج غير موجود!", parse_mode="Markdown")
+            user_data.pop(uid, None)
+            return
+        
         categories[cat]["products"][idx][field] = sanitize_text(text, 500)
         save_data(categories)
         user_data.pop(uid, None)
@@ -1545,20 +1559,6 @@ async def handle_session_text(update, context, uid, text, sess):
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
         await update.message.reply_text(
             f"✅ *تم التحديث*\n\n{labels.get(field,field)} تم تغييره إلى:\n`{text}`",
-            reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        )
-        return
-
-    if mode == "adm_cat_add" and step == "cat_name":
-        cat_name = sanitize_text(text, 50)
-        icon = cat_name.split()[0] if cat_name.split() else "📦"
-        categories[cat_name] = {"icon": icon, "products": []}
-        save_data(categories)
-        user_data.pop(uid, None)
-        kb = [[InlineKeyboardButton("➕ أضف منتجاً", callback_data=f"ADM:add_selcat:{cat_name}")],
-              [InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
-        await update.message.reply_text(
-            f"✅ *تم إضافة القسم*\n\n_{cat_name}_ جاهز الآن لاستقبال المنتجات",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
         )
         return
@@ -1637,6 +1637,12 @@ async def handle_session_text(update, context, uid, text, sess):
 async def _adm_save_new_product(update, uid, photo_val, is_url):
     sess = user_data.get(uid, {})
     cat  = sess["category"]
+    
+    # ✅ أعد تحميل البيانات من الملف أولاً
+    fresh = load_data()
+    categories.clear()
+    categories.update(fresh)
+    
     new_prod = {
         "name":        sess["new_name"],
         "price":       sess["new_price"],
