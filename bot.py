@@ -27,16 +27,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.FileHandler("bot.log", encoding="utf-8"),
-        logging.StreamHandler()
-    ]
-)
-logger = logging.getLogger(__name__)
-
 if importlib.util.find_spec("telegram") is None:
     raise RuntimeError("Missing dependency: pip install python-telegram-bot")
 
@@ -280,28 +270,6 @@ def msg_cart(cart: list) -> tuple[str, int]:
     )
     return txt, total
 
-def build_offers_msg() -> str:
-    offers = load_offers()
-    if not offers:
-        return (
-            "🔖 *العروض الحصرية*\n"
-            "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
-            "لا توجد عروض متاحة حالياً\n\n"
-            "⏰ تابعونا قريباً لأحدث العروض!"
-        )
-    lines = ""
-    for i, o in enumerate(offers, 1):
-        if o.get("old_price"):
-            lines += f"  {i}. *{o['name']}*\n      ~~{o['old_price']}~~ ← *{o['price']}*  ({o['qty']})\n\n"
-        else:
-            lines += f"  {i}. *{o['name']}*\n      *{o['price']}*  ({o['qty']})\n\n"
-    return (
-        "🔥 *العروض الحصرية*\n"
-        "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
-        f"{lines}"
-        "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
-        "⏰ _العروض محدودة — لا تفوّتها!_"
-    )
 
 CONTACT_MSG = (
     "📞 *تواصل معنا*\n"
@@ -1532,11 +1500,44 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ); return
 
     if text == "🔥 العروض":
-        kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
-              [InlineKeyboardButton("🏠 الرئيسية",       callback_data="HOME")]]
-        await update.message.reply_text(
-            build_offers_msg(), reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
-        ); return
+        offers = load_offers()
+        if not offers:
+            kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
+                  [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
+            await update.message.reply_text(
+                "🔖 *العروض الحصرية*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\nلا توجد عروض متاحة حالياً\n\n⏰ تابعونا قريباً لأحدث العروض!",
+                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
+            )
+            return
+
+        first_offer = offers[0]
+        caption = f"🔥 *العرض الأول* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+        caption += f"*{first_offer['name']}*\n"
+        if first_offer.get('old_price'):
+            caption += f"~~{first_offer['old_price']}~~  →  *{first_offer['price']}*\n"
+        else:
+            caption += f"💰  *{first_offer['price']}*\n"
+        caption += f"📦  {first_offer['qty']}\n\n"
+        caption += "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n⏰ _العروض محدودة — لا تفوّتها!_"
+
+        nav_buttons = []
+        if len(offers) > 1:
+            nav_buttons.append(InlineKeyboardButton("⏩ التالي", callback_data="OFFER_NEXT:0"))
+        nav_buttons.append(InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME"))
+        kb = [nav_buttons,
+              [InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")]]
+
+        try:
+            if first_offer.get('photo') and first_offer['photo'].startswith('http'):
+                await update.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+            elif first_offer.get('photo'):
+                await update.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+            else:
+                await update.message.reply_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        except Exception as e:
+            logger.error(f"خطأ في إرسال صورة العرض: {e}")
+            await update.message.reply_text(caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+        return
 
     if text == "📞 تواصل معنا":
         kb = [[InlineKeyboardButton("💬 واتساب", url="https://wa.me/213555123456")],
