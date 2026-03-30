@@ -8,6 +8,24 @@ import logging
 import threading
 from collections import defaultdict
 from datetime import datetime, timedelta
+from flask import Flask  # ✅ تأكد من وجود هذا السطر
+
+# ✅ إنشاء تطبيق Flask هنا
+flask_app = Flask(__name__)
+
+@flask_app.route("/")
+def home():
+    return "Bot is alive"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    handlers=[
+        logging.FileHandler("bot.log", encoding="utf-8"),
+        logging.StreamHandler()
+    ]
+)
+logger = logging.getLogger(__name__)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1844,4 +1862,17 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import threading
+    
+    # تشغيل Flask API في خيط منفصل
+    def run_flask_server():
+        port = int(os.environ.get("PORT", 10000))
+        # استخدام flask_app بدلاً من app
+        flask_app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False)
+    
+    # بدء خيط Flask
+    flask_thread = threading.Thread(target=run_flask_server, daemon=True)
+    flask_thread.start()
+    
+    # تشغيل البوت في الخيط الرئيسي
+    main()  
