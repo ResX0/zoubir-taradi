@@ -423,7 +423,7 @@ def save_user_info(user_id, user_obj, context=None):
         users[uid_str]["last_active"] = datetime.now().strftime("%Y-%m-%d %H:%M")
         users[uid_str]["first_name"]  = sanitize_text(user_obj.first_name or users[uid_str].get("first_name","—"), 50)
         users[uid_str]["username"]    = sanitize_text(user_obj.username or users[uid_str].get("username","—"), 50)
-        users[uid_str]["id"]          = int(user_id)  # ✅ تأكد أن id محفوظ كرقم
+        users[uid_str]["id"]          = int(user_id)
     
     save_users(users)
 
@@ -667,7 +667,7 @@ async def show_product(query, cat_name, prod_idx):
 async def show_home(query):
     cats_kb = [[InlineKeyboardButton(n, callback_data=f"CAT:{n}")] for n in categories]
     cats_kb.append([
-        InlineKeyboardButton("�ى العروض", callback_data="OFFERS"),
+        InlineKeyboardButton("🔥 العروض", callback_data="OFFERS"),
         InlineKeyboardButton("📞 تواصل",  callback_data="CONTACT"),
     ])
     await smart_edit(
@@ -1232,6 +1232,9 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"✅ *تم الحذف*\n\nالقسم _{cat}_ حُذف بنجاح",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
+    # ═══════════════════════════════════════════════════════
+    # 🔥 العروض — مع دعم الصورة (الإصلاح الأول)
+    # ═══════════════════════════════════════════════════════
     if data == "ADM:offers":
         offers = load_offers()
         lines = "\n".join(
@@ -1251,7 +1254,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_data[uid] = {"mode": "adm_offer_add", "step": "name"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:offers")]]
         await smart_edit(query.message,
-            "➕ *عرض جديد*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n*الخطوة 1/4*  —  أدخل اسم المنتج:",
+            "➕ *عرض جديد*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n*الخطوة 1/5*  —  أدخل اسم المنتج:",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:offer_del":
@@ -1278,11 +1281,19 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
+    # ═══════════════════════════════════════════════════════
+    # 📢 الإشعار الجماعي — الإصلاح الثاني (يقرأ من الملف)
+    # ═══════════════════════════════════════════════════════
     if data == "ADM:broadcast":
+        # نحمّل المشتركين من الملف للتأكد من اكتمالهم
+        all_subs = _load_subscribers()
+        subscribers.update(all_subs)
+        # عدد المستخدمين فقط بدون الأدمن
+        users_only_count = len([s for s in subscribers if s not in ADMIN_IDS])
         user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]]
         await smart_edit(query.message,
-            msg_broadcast_sent(len(subscribers)),
+            msg_broadcast_sent(users_only_count),
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
     if data == "ADM:users": await show_users_list(query, 0); return
@@ -1419,9 +1430,14 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "📢 إشعار جماعي":
         if is_admin(uid):
+            # نحمّل المشتركين من الملف للتأكد من اكتمالهم
+            all_subs = _load_subscribers()
+            subscribers.update(all_subs)
+            # عدد المستخدمين فقط بدون الأدمن
+            users_only_count = len([s for s in subscribers if s not in ADMIN_IDS])
             user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
             await update.message.reply_text(
-                msg_broadcast_sent(len(subscribers)),
+                msg_broadcast_sent(users_only_count),
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]]),
                 parse_mode="Markdown"
             )
@@ -1461,6 +1477,14 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "✅ *تم تحديث الصورة بنجاح*",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
         )
+        return
+
+    # ═══════════════════════════════════════════════════════
+    # 🔥 الإصلاح الأول: استقبال صورة العرض
+    # ═══════════════════════════════════════════════════════
+    if sess.get("mode") == "adm_offer_add" and sess.get("step") == "photo":
+        await _adm_save_offer(update, uid, file_id)
+        return
 
 
 async def handle_session_text(update, context, uid, text, sess):
@@ -1565,68 +1589,80 @@ async def handle_session_text(update, context, uid, text, sess):
         )
         return
 
+    # ═══════════════════════════════════════════════════════
+    # 🔥 الإصلاح الأول: إضافة العروض بـ 5 خطوات + صورة
+    # ═══════════════════════════════════════════════════════
     if mode == "adm_offer_add":
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:offers")]])
         if step == "name":
             sess["offer_name"] = sanitize_text(text, 100)
             sess["step"] = "price"
             await update.message.reply_text(
-                "*الخطوة 2/4*  —  أدخل السعر الجديد:\n_مثال: 700 دج_",
+                "*الخطوة 2/5*  —  أدخل السعر الجديد:\n_مثال: 700 دج_",
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "price":
             sess["offer_price"] = sanitize_text(text, 50)
             sess["step"] = "old_price"
             await update.message.reply_text(
-                "*الخطوة 3/4*  —  أدخل السعر القديم _(اختياري)_:\nأرسل `-` للتخطي",
+                "*الخطوة 3/5*  —  أدخل السعر القديم _(اختياري)_:\nأرسل `-` للتخطي",
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "old_price":
             sess["offer_old_price"] = "" if text.strip() == "-" else sanitize_text(text, 50)
             sess["step"] = "qty"
             await update.message.reply_text(
-                "*الخطوة 4/4*  —  أدخل الكمية الدنيا:\n_مثال: +12 قطعة_",
+                "*الخطوة 4/5*  —  أدخل الكمية الدنيا:\n_مثال: +12 قطعة_",
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "qty":
-            offers = load_offers()
-            if len(offers) >= 50:
-                await update.message.reply_text(
-                    "⚠️ *الحد الأقصى للعروض هو 50*\n\nاحذف عرضاً قديماً أولاً",
-                    parse_mode="Markdown"
-                )
-                user_data.pop(uid, None)
-                return
-            offers.append({
-                "name":      sess["offer_name"],
-                "price":     sess["offer_price"],
-                "old_price": sess.get("offer_old_price", ""),
-                "qty":       sanitize_text(text, 50),
-            })
-            save_offers(offers)
-            user_data.pop(uid, None)
-            kb = [
-                [InlineKeyboardButton("➕ إضافة عرض آخر", callback_data="ADM:offer_add")],
-                [InlineKeyboardButton("↩️ لوحة التحكم",   callback_data="ADM:home")],
-            ]
+            sess["offer_qty"] = sanitize_text(text, 50)
+            sess["step"] = "photo"
             await update.message.reply_text(
-                f"✅ *تم إضافة العرض*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n🔖  *{sess['offer_name']}*\n💰  {sess['offer_price']}\n📦  {text}",
-                reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
+                "*الخطوة 5/5*  —  أرسل صورة العرض:\n\n"
+                "📸 أرسل صورة مباشرة *أو* رابط URL\n"
+                "أو أرسل `-` لتخطي الصورة",
+                reply_markup=cancel_kb, parse_mode="Markdown"
             )
+        elif step == "photo":
+            # تخطي الصورة إذا أرسل -
+            if text.strip() == "-":
+                photo_val = ""
+            elif is_safe_url(text):
+                photo_val = text.strip()
+            else:
+                await update.message.reply_text(
+                    "📸 أرسل صورة مباشرة، رابط يبدأ بـ https://، أو `-` للتخطي",
+                    reply_markup=cancel_kb, parse_mode="Markdown"
+                )
+                return
+            await _adm_save_offer(update, uid, photo_val)
         return
 
+    # ═══════════════════════════════════════════════════════
+    # 📢 الإشعار الجماعي — يُرسل للمستخدمين فقط (بدون الأدمن)
+    # ═══════════════════════════════════════════════════════
     if mode == "adm_broadcast" and step == "msg":
         broadcast_text = sanitize_text(text, 1000)
+
+        # نحمّل كل المشتركين من الملف للتأكد من الاكتمال
+        all_subs = _load_subscribers()
+        subscribers.update(all_subs)
+
+        # نستثني جميع الأدمن — الإشعار للمستخدمين فقط
+        target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
+
         ok = fail = 0
         await update.message.reply_text(
-            f"📤 _جاري الإرسال لـ {len(subscribers)} مشترك..._",
+            f"📤 _جاري الإرسال لـ {len(target_users)} مستخدم..._",
             parse_mode="Markdown"
         )
-        for sid in list(subscribers):
+        for sid in target_users:
             try:
                 await context.bot.send_message(sid, msg_broadcast_wrapper(broadcast_text), parse_mode="Markdown")
                 ok += 1
-            except Exception:
+            except Exception as e:
+                logger.warning(f"⚠️ فشل إرسال لـ {sid}: {e}")
                 fail += 1
         user_data.pop(uid, None)
         logger.info(f"📢 بث جماعي — نجح: {ok}، فشل: {fail}")
@@ -1658,6 +1694,51 @@ async def _adm_save_new_product(update, uid, photo_val, is_url):
     )
 
 
+# ═══════════════════════════════════════════════════════
+# 🔥 دالة جديدة: حفظ العرض (نص أو صورة)
+# ═══════════════════════════════════════════════════════
+async def _adm_save_offer(update, uid, photo_val):
+    """حفظ العرض بعد الانتهاء من جميع الخطوات"""
+    sess = user_data.get(uid, {})
+
+    offers = load_offers()
+    if len(offers) >= 50:
+        await update.message.reply_text(
+            "⚠️ *الحد الأقصى للعروض هو 50*\n\nاحذف عرضاً قديماً أولاً",
+            parse_mode="Markdown"
+        )
+        user_data.pop(uid, None)
+        return
+
+    offers.append({
+        "name":      sess["offer_name"],
+        "price":     sess["offer_price"],
+        "old_price": sess.get("offer_old_price", ""),
+        "qty":       sess.get("offer_qty", "—"),
+        "photo":     photo_val,
+    })
+    save_offers(offers)
+    user_data.pop(uid, None)
+
+    logger.info(f"➕ عرض جديد: {sess['offer_name']}")
+
+    kb = [
+        [InlineKeyboardButton("➕ إضافة عرض آخر", callback_data="ADM:offer_add")],
+        [InlineKeyboardButton("↩️ لوحة التحكم",   callback_data="ADM:home")],
+    ]
+
+    photo_status = "✅ مع صورة" if photo_val else "➖ بدون صورة"
+    await update.message.reply_text(
+        f"✅ *تم إضافة العرض*\n"
+        f"┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
+        f"🔖  *{sess['offer_name']}*\n"
+        f"💰  {sess['offer_price']}\n"
+        f"📦  {sess.get('offer_qty','—')}\n"
+        f"🖼️  {photo_status}",
+        reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
+    )
+
+
 async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         await update.message.reply_text(MSG_NO_PERMISSION, parse_mode="Markdown")
@@ -1666,13 +1747,22 @@ async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("الاستخدام:  /broadcast رسالتك هنا")
         return
     msg  = sanitize_text(" ".join(context.args), 1000)
+
+    # نحمّل من الملف للتأكد
+    all_subs = _load_subscribers()
+    subscribers.update(all_subs)
+
+    # نستثني الأدمن — الإشعار للمستخدمين فقط
+    target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
+
     ok = fail = 0
-    await update.message.reply_text(f"📤 _جاري الإرسال لـ {len(subscribers)} مشترك..._", parse_mode="Markdown")
-    for sid in list(subscribers):
+    await update.message.reply_text(f"📤 _جاري الإرسال لـ {len(target_users)} مستخدم..._", parse_mode="Markdown")
+    for sid in target_users:
         try:
             await context.bot.send_message(sid, msg_broadcast_wrapper(msg), parse_mode="Markdown")
             ok += 1
-        except Exception:
+        except Exception as e:
+            logger.warning(f"⚠️ فشل إرسال لـ {sid}: {e}")
             fail += 1
     await update.message.reply_text(
         f"📢 *اكتمل الإرسال*\n\n✅  نجح: {ok}\n❌  فشل: {fail}",
@@ -1717,7 +1807,7 @@ def start_api_server(bot_instance=None, loop=None):
 
 
 # ══════════════════════════════════════════════
-# 🚀 تشغيل البوت  ← هنا التعديل الرئيسي
+# 🚀 تشغيل البوت
 # ══════════════════════════════════════════════
 def main():
     import asyncio
@@ -1736,11 +1826,9 @@ def main():
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(error_handler)
 
-    # ── إنشاء loop جديد ونربطه بالـ Flask ──────
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
 
-    # ── تشغيل Flask API مع تمرير loop الصحيح ──
     start_api_server(bot_instance=app.bot, loop=loop)
 
     print("┌──────────────────────────────────────┐")
@@ -1752,7 +1840,6 @@ def main():
     print("│  📋  السجلات في bot.log               │")
     print("└──────────────────────────────────────┘")
 
-    # ── تشغيل البوت على نفس الـ loop ───────────
     loop.run_until_complete(app.run_polling(drop_pending_updates=True, timeout=30))
 
 
