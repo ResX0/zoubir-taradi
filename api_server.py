@@ -1,15 +1,3 @@
-"""
-╔══════════════════════════════════════════════╗
-║   🌐  API Server — بوت الجملة للإكسسوارات   ║
-║   محلي الآن ← جاهز للنشر الدولي لاحقاً     ║
-╚══════════════════════════════════════════════╝
-
-التثبيت:
-    pip install flask flask-cors
-
-التشغيل (مع البوت تلقائياً عند main()):
-    python bot.py
-"""
 
 import json
 import os
@@ -205,7 +193,6 @@ def create_app() -> Flask:
         users  = _load(USERS_FILE,  {})
         orders = _load(ORDERS_FILE, {})
         
-        # احسب الطلبات الفعلية لكل مستخدم من orders مباشرة
         order_counts = {}
         for o in orders.values():
             uid = str(o.get("user_id", ""))
@@ -216,7 +203,6 @@ def create_app() -> Flask:
                     key=lambda x: x.get("joined_date", ""),
                     reverse=True)
         
-        # استبدل total_orders بالعدد الحقيقي
         for u in lst:
             u["total_orders"] = order_counts.get(str(u["id"]), 0)
         
@@ -246,7 +232,6 @@ def create_app() -> Flask:
         banned.discard(user_id)
         _save(BANNED_FILE, list(banned))
         
-        # ← تحديث الذاكرة فوراً ✅
         live_set = _bot_ref.get("banned_set")
         if live_set is not None:
             live_set.discard(user_id)
@@ -263,12 +248,10 @@ def create_app() -> Flask:
         if not user_id or not isinstance(user_id, int):
             return jsonify({"error": "user_id مطلوب"}), 400
         
-        # ← تحديث الملف
         banned = set(_load(BANNED_FILE, []))
         banned.add(user_id)
         _save(BANNED_FILE, list(banned))
         
-        # ← تحديث الذاكرة فوراً ✅
         live_set = _bot_ref.get("banned_set")
         if live_set is not None:
             live_set.add(user_id)
@@ -309,9 +292,6 @@ def create_app() -> Flask:
         _save(OFFERS_FILE, offers)
         return jsonify({"ok": True, "deleted": name})
 
-    # ══════════════════════════════════════════
-    # 📢  إشعار جماعي  ← هنا التعديل الرئيسي
-    # ══════════════════════════════════════════
     _bot_ref = {"bot": None, "subscribers": set(), "loop": None, "banned_set": None}
 
     @app.route("/api/broadcast", methods=["POST"])
@@ -350,7 +330,6 @@ def create_app() -> Flask:
                     logger.warning(f"فشل إرسال لـ {sid}: {e}")
                     fail += 1
 
-        # ── استخدام الـ loop الصحيح المُمرَّر من bot.py ──
         loop = _bot_ref.get("loop")
         if not loop or not loop.is_running():
             return jsonify({"ok": False, "error": "البوت غير مستعد بعد — الـ loop غير نشط"}), 500

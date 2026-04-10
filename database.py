@@ -1,7 +1,3 @@
-"""
-🗄️  database.py — طبقة MongoDB
-تستبدل كل _load() و _save() بقاعدة بيانات دائمة
-"""
 
 import os
 import logging
@@ -20,15 +16,18 @@ def get_db():
     if _db is None:
         if not MONGODB_URI:
             raise RuntimeError("❌ MONGODB_URI غير موجود في البيئة!")
-        _client = MongoClient(MONGODB_URI)
-        _db     = _client["botdb"]
+        _client = MongoClient(
+            MONGODB_URI,
+            tls=True,
+            tlsAllowInvalidCertificates=True,  
+            serverSelectionTimeoutMS=30000,
+        )
+        _db = _client["botdb"]
         logger.info("✅ متصل بـ MongoDB Atlas")
     return _db
 
 
-# ══════════════════════════════════════════════
-# 📦  PRODUCTS
-# ══════════════════════════════════════════════
+
 def load_data() -> dict:
     """يرجع dict مثل products_data.json القديم"""
     db   = get_db()
@@ -54,16 +53,13 @@ def save_data(data: dict):
             }},
             upsert=True
         )
-    # احذف الأقسام المحذوفة
     existing = set(data.keys())
     for doc in db.categories.find({}, {"name": 1}):
         if doc["name"] not in existing:
             db.categories.delete_one({"name": doc["name"]})
 
 
-# ══════════════════════════════════════════════
-# 👥  USERS
-# ══════════════════════════════════════════════
+
 def load_users() -> dict:
     db    = get_db()
     users = {}
@@ -113,9 +109,7 @@ def save_user_info(user_id, user_obj, context=None):
         }})
 
 
-# ══════════════════════════════════════════════
-# 📦  ORDERS
-# ══════════════════════════════════════════════
+
 def load_orders() -> dict:
     db     = get_db()
     orders = {}
@@ -157,7 +151,6 @@ def create_order(user_id, user_name, sess) -> str:
         "confirmed_at":  None,
     }
     get_db().orders.insert_one(order)
-    # تحديث عداد الطلبات
     get_db().users.update_one({"id": user_id}, {"$inc": {"total_orders": 1}})
     return order_id
 
@@ -171,9 +164,7 @@ def update_order_status(order_id, status, confirmed_by=None):
     return result.modified_count > 0
 
 
-# ══════════════════════════════════════════════
-# 🔥  OFFERS
-# ══════════════════════════════════════════════
+
 def load_offers() -> list:
     db  = get_db()
     doc = db.config.find_one({"_key": "offers"})
@@ -187,9 +178,7 @@ def save_offers(offers: list):
     )
 
 
-# ══════════════════════════════════════════════
-# 🔨  BANNED
-# ══════════════════════════════════════════════
+
 def load_banned() -> set:
     db  = get_db()
     doc = db.config.find_one({"_key": "banned"})
@@ -203,9 +192,58 @@ def save_banned(banned: set):
     )
 
 
-# ══════════════════════════════════════════════
-# 📊  STATS (للـ API)
-# ══════════════════════════════════════════════
+
+
+def decrease_stock(order_id: str) -> bool:
+    """تنقص الـ stock عند تأكيد الطلب"""
+    db = get_db()
+    order = db.orders.find_one({"id": order_id})
+    if not order:
+        logger.warning(f"⚠️ decrease_stock: الطلب {order_id} غير موجود")
+        return False
+
+    try:
+        total_qty = int("".join(filter(str.isdigit, str(order.get("quantity", "1")))) or "1")
+    except Exception:
+        total_qty = 1
+
+    logger.info(f"📦 decrease_stock: طلب {order_id} — كمية إجمالية: {total_qty}")
+
+    items = order.get("items", [])
+
+    for item in items:
+        item_name = item["name"]
+
+
+        if len(items) > 1:
+            item_qty = int(item.get("qty", 1)) * total_qty
+        else:
+            item_qty = total_qty
+
+        logger.info(f"  ▸ ننقص {item_qty} من [{item_name}]")
+
+        for cat in db.categories.find():
+            products = cat.get("products", [])
+            updated = False
+            for prod in products:
+                if prod["name"] == item_name:
+                    current_stock = int(prod.get("stock", 0))
+                    new_stock = max(0, current_stock - item_qty)
+                    prod["stock"] = new_stock
+                    updated = True
+                    logger.info(f"  ✅ [{item_name}]: {current_stock} → {new_stock}")
+            if updated:
+                db.categories.update_one(
+                    {"name": cat["name"]},
+                    {"$set": {"products": products}}
+                )
+
+    return True
+
+
+
+
+
 def get_stats() -> dict:
     from datetime import datetime
     db      = get_db()

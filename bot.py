@@ -8,9 +8,9 @@ import logging
 import threading
 from collections import defaultdict
 from datetime import datetime, timedelta
-from flask import Flask  # ✅ تأكد من وجود هذا السطر
+from flask import Flask  
 
-# ✅ إنشاء تطبيق Flask هنا
+
 flask_app = Flask(__name__)
 
 @flask_app.route("/")
@@ -139,16 +139,18 @@ def is_safe_url(url: str) -> bool:
 def msg_welcome(first_name: str) -> str:
     name = sanitize_text(first_name or "بك", 30)
     return (
-        "🏪 *تجارة الجملة للإكسسوارات*\n"
-        "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
-        f"أهلاً *{name}* 👋\n\n"
-        "نُرحّب بك في منصتنا المتخصصة\n"
-        "لإكسسوارات الهاتف بأسعار الجملة\n\n"
-        "▸ أسعار تنافسية للتجار\n"
-        "▸ جودة مضمونة في كل قطعة\n"
-        "▸ توصيل لجميع ولايات الجزائر\n\n"
-        "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
-        "👇 اختر قسماً للبدء"
+        "🏬 *عالم إكسسوارات الهاتف بالجملة*\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"مرحباً *{name}* 👋\n\n"
+        "يسعدنا انضمامك إلى متجرنا المتخصص\n"
+        "في أحدث إكسسوارات الهواتف الذكية\n\n"
+        "✨ ماذا نقدم لك:\n"
+        "▸ تشكيلة واسعة وعصرية\n"
+        "▸ أسعار مناسبة لأصحاب التجارة\n"
+        "▸ جودة عالية بأسعار مدروسة\n"
+        "▸ توصيل سريع لجميع ولايات الجزائر 🇩🇿\n\n"
+        "━━━━━━━━━━━━━━━━━━━━━━━\n"
+        "👇 اختر القسم الذي يناسبك"
     )
 
 def msg_welcome_admin(first_name: str) -> str:
@@ -176,7 +178,7 @@ def msg_product(prod: dict) -> str:
         f"📝 {prod['description']}\n\n"
         "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
         f"💰  السعر:          *{prod['price']}*\n"
-        f"📦  الكمية الدنيا:  *{prod['min_qty']}*\n"
+        f"📦 أقل كمية:  *{prod['min_qty']}*\n"
         "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
         "✅ جودة مضمونة  •  🚚 توصيل لكل الولايات"
     )
@@ -272,15 +274,15 @@ def msg_cart(cart: list) -> tuple[str, int]:
 
 
 CONTACT_MSG = (
-    "📞 *تواصل معنا*\n"
+    "📞 *تواصل معنا — زبير*\n"
     "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
-    "📱  +213 555 123 456\n"
-    "💬  واتساب:  +213 555 123 456\n"
-    "✈️   تيليغرام: @YourShopUsername\n\n"
+    "📱  الهاتف:  \u200E+213 550 66 53 66\n"
+    "💬  واتساب:  \u200E+213 550 66 53 66\n"
     "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
-    "🕐 *أوقات العمل:*\n\n"
-    "  السبت — الخميس:  09:00 – 21:00\n"
-    "  الجمعة:                14:00 – 21:00"
+    "🕐 *أيام العمل:*\n\n"
+    "  السبت — الجمعة\n"
+    "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n"
+    "🏪 *تجارة الجملة للإكسسوارات — Zoubir Taradi*"
 )
 
 def msg_admin_home(cats_count: int, prods_count: int, subs_count: int, banned_count: int) -> str:
@@ -303,7 +305,9 @@ def msg_broadcast_sent(subs_count: int) -> str:
         f"📢 *إشعار جماعي*\n"
         "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
         f"👥 سيُرسل هذا الإشعار إلى *{subs_count}* مشترك\n\n"
-        "أرسل نص الرسالة الآن:"
+        "أرسل الآن:\n"
+        "  📝 *نص* — رسالة نصية عادية\n"
+        "  🖼️ *صورة* — مع تعليق أو بدون\n"
     )
 
 def msg_broadcast_wrapper(text: str) -> str:
@@ -363,130 +367,143 @@ async def smart_edit(message, text, reply_markup=None, parse_mode="Markdown"):
         except Exception:
             pass
 
+from database import (
+    load_data, save_data,
+    load_users, save_users, save_user_info,
+    load_orders, save_orders, create_order, update_order_status,
+    load_offers, save_offers,
+    load_banned, save_banned,
+)
 
-def load_data():
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+# def load_data():
+#     pass
+#     if os.path.exists(DATA_FILE):
 
-def save_data(data):
-    tmp = DATA_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, DATA_FILE)
+# def save_data(data):
+#     tmp = DATA_FILE + ".tmp"
+#     with open(tmp, "w", encoding="utf-8") as f:
+#         json.dump(data, f, ensure_ascii=False, indent=2)
+#     os.replace(tmp, DATA_FILE)
 
-def load_users():
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+# def load_users():
+#     if os.path.exists(USERS_FILE):
+#         with open(USERS_FILE, "r", encoding="utf-8") as f:
+#             return json.load(f)
+#     return {}
 
-def save_users(users):
-    tmp = USERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(users, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, USERS_FILE)
+# def save_users(users):
+#     tmp = USERS_FILE + ".tmp"
+#     with open(tmp, "w", encoding="utf-8") as f:
+#         json.dump(users, f, ensure_ascii=False, indent=2)
+#     os.replace(tmp, USERS_FILE)
 
-def save_user_info(user_id, user_obj, context=None):
-    users = load_users()
-    uid_str = str(user_id)
+# def save_user_info(user_id, user_obj, context=None):
+#     users = load_users()
+#     uid_str = str(user_id)
     
-    subscribers.add(int(user_id))  # ✅ دائماً أضفه للذاكرة
+#     subscribers.add(int(user_id))  # ✅ دائماً أضفه للذاكرة
     
-    if uid_str not in users:
-        users[uid_str] = {
-            "id": int(user_id),
-            "first_name": sanitize_text(user_obj.first_name or "—", 50),
-            "last_name":  sanitize_text(user_obj.last_name or "", 50),
-            "username":   sanitize_text(user_obj.username or "—", 50),
-            "joined_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "total_orders": 0,
-            "last_active":  datetime.now().strftime("%Y-%m-%d %H:%M"),
-        }
-        logger.info(f"👤 مستخدم جديد محفوظ: {user_id}")
-    else:
-        users[uid_str]["last_active"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-        users[uid_str]["first_name"]  = sanitize_text(user_obj.first_name or users[uid_str].get("first_name","—"), 50)
-        users[uid_str]["username"]    = sanitize_text(user_obj.username or users[uid_str].get("username","—"), 50)
-        users[uid_str]["id"]          = int(user_id)
+#     if uid_str not in users:
+#         users[uid_str] = {
+#             "id": int(user_id),
+#             "first_name": sanitize_text(user_obj.first_name or "—", 50),
+#             "last_name":  sanitize_text(user_obj.last_name or "", 50),
+#             "username":   sanitize_text(user_obj.username or "—", 50),
+#             "joined_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+#             "total_orders": 0,
+#             "last_active":  datetime.now().strftime("%Y-%m-%d %H:%M"),
+#         }
+#         logger.info(f"👤 مستخدم جديد محفوظ: {user_id}")
+#     else:
+#         users[uid_str]["last_active"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+#         users[uid_str]["first_name"]  = sanitize_text(user_obj.first_name or users[uid_str].get("first_name","—"), 50)
+#         users[uid_str]["username"]    = sanitize_text(user_obj.username or users[uid_str].get("username","—"), 50)
+#         users[uid_str]["id"]          = int(user_id)
     
-    save_users(users)
+#     save_users(users)
 
-def load_orders():
-    if os.path.exists(ORDERS_FILE):
-        with open(ORDERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+# def load_orders():
+#     if os.path.exists(ORDERS_FILE):
+#         with open(ORDERS_FILE, "r", encoding="utf-8") as f:
+#             return json.load(f)
+#     return {}
 
-def save_orders(orders):
-    tmp = ORDERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(orders, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, ORDERS_FILE)
+# def save_orders(orders):
+#     tmp = ORDERS_FILE + ".tmp"
+#     with open(tmp, "w", encoding="utf-8") as f:
+#         json.dump(orders, f, ensure_ascii=False, indent=2)
+#     os.replace(tmp, ORDERS_FILE)
 
-def create_order(user_id, user_name, sess):
-    import random
-    order_id = f"ORD-{random.randint(10000, 99999)}"
-    orders = load_orders()
-    items = (
-        [{"name": i['name'], "qty": i['qty'], "price": i['price']} for i in sess["cart_items"]]
-        if sess.get("mode") == "order_cart"
-        else [{"name": sess.get('product_name','—'), "qty": 1, "price": sess.get('product_price','—')}]
-    )
-    orders[order_id] = {
-        "id": order_id,
-        "user_id": user_id,
-        "user_name": user_name,
-        "customer_name": sess.get('cust_name','—'),
-        "wilaya":  sess.get('wilaya','—'),
-        "phone":   sess.get('phone','—'),
-        "items":   items,
-        "quantity": sess.get('quantity','—'),
-        "status":   "pending",
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "confirmed_by": None,
-        "confirmed_at": None,
-    }
-    save_orders(orders)
-    return order_id
+# def create_order(user_id, user_name, sess):
+#     import random
+#     order_id = f"ORD-{random.randint(10000, 99999)}"
+#     orders = load_orders()
+#     items = (
+#         [{"name": i['name'], "qty": i['qty'], "price": i['price']} for i in sess["cart_items"]]
+#         if sess.get("mode") == "order_cart"
+#         else [{"name": sess.get('product_name','—'), "qty": 1, "price": sess.get('product_price','—')}]
+#     )
+#     orders[order_id] = {
+#         "id": order_id,
+#         "user_id": user_id,
+#         "user_name": user_name,
+#         "customer_name": sess.get('cust_name','—'),
+#         "wilaya":  sess.get('wilaya','—'),
+#         "phone":   sess.get('phone','—'),
+#         "items":   items,
+#         "quantity": sess.get('quantity','—'),
+#         "status":   "pending",
+#         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+#         "confirmed_by": None,
+#         "confirmed_at": None,
+#     }
+#     save_orders(orders)
+#     return order_id
 
-def update_order_status(order_id, status, confirmed_by=None):
-    orders = load_orders()
-    if order_id in orders:
-        orders[order_id]["status"] = status
-        if confirmed_by:
-            orders[order_id]["confirmed_by"] = confirmed_by
-            orders[order_id]["confirmed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        save_orders(orders)
-        return True
-    return False
+# def update_order_status(order_id, status, confirmed_by=None):
+#     orders = load_orders()
+#     if order_id in orders:
+#         orders[order_id]["status"] = status
+#         if confirmed_by:
+#             orders[order_id]["confirmed_by"] = confirmed_by
+#             orders[order_id]["confirmed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+#         save_orders(orders)
+#         return True
+#     return False
 
-def load_offers():
-    if os.path.exists(OFFERS_FILE):
-        with open(OFFERS_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return []
+# def load_offers():
+#     if os.path.exists(OFFERS_FILE):
+#         with open(OFFERS_FILE, "r", encoding="utf-8") as f:
+#             return json.load(f)
+#     return []
 
-def save_offers(offers):
-    tmp = OFFERS_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(offers, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, OFFERS_FILE)
+# def save_offers(offers):
+#     tmp = OFFERS_FILE + ".tmp"
+#     with open(tmp, "w", encoding="utf-8") as f:
+#         json.dump(offers, f, ensure_ascii=False, indent=2)
+#     os.replace(tmp, OFFERS_FILE)
 
 
 categories  = load_data()
 user_data   = {}
 user_carts  = {}
 
-# ── تحميل المشتركين من users_data.json عند كل تشغيل ──
 def _load_subscribers() -> set:
-    """يقرأ كل المستخدمين المسجلين ويعيدهم كـ set من IDs"""
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, "r", encoding="utf-8") as f:
-            users = json.load(f)
-        return set(int(uid) for uid in users.keys())
-    return set()
+    """يقرأ كل المستخدمين من MongoDB"""
+    try:
+        from database import get_db
+        db = get_db()
+        users = db.users.find({}, {"id": 1})
+        result = set(int(u["id"]) for u in users if "id" in u)
+        logger.info(f"📋 تم تحميل {len(result)} مشترك من MongoDB")
+        return result
+    except Exception as e:
+        logger.error(f"⚠️ خطأ في تحميل المشتركين: {e}")
+        if os.path.exists(USERS_FILE):
+            with open(USERS_FILE, "r", encoding="utf-8") as f:
+                users = json.load(f)
+            return set(int(uid) for uid in users.keys())
+        return set()
 
 subscribers: set = _load_subscribers()
 logger.info(f"📋 تم تحميل {len(subscribers)} مشترك من الملف")
@@ -626,6 +643,8 @@ async def show_category(query, cat_name):
 
 
 async def show_product(query, cat_name, prod_idx):
+    global categories
+    categories = load_data()
     prod = categories[cat_name]["products"][prod_idx]
     kb = [
         [InlineKeyboardButton("🛒  اطلب الآن",   callback_data=f"ORDER:{cat_name}:{prod_idx}")],
@@ -765,7 +784,7 @@ async def order_begin(query, cat_name, prod_idx):
     await query.message.reply_text(
         msg_order_step(1, 4,
             "أدخل *اسمك الكامل* أو اسم المحل",
-            f"{prod['name']}  —  {prod['price']}  •  الكمية الدنيا: {prod['min_qty']}"
+            f"{prod['name']}  —  {prod['price']}  • أقل كمية: {prod['min_qty']}"
         ),
         reply_markup=InlineKeyboardMarkup(kb),
         parse_mode="Markdown"
@@ -861,6 +880,10 @@ async def adm_pick_prod(query, action_prefix, cat_name, title, back_cb):
 
 
 async def show_users_list(query, page=0):
+
+    all_subs = _load_subscribers()
+    subscribers.update(all_subs)
+    
     users = load_users()
     logger.info(f"👥 عدد المستخدمين في الملف: {len(users)}")
 
@@ -954,6 +977,7 @@ async def show_users_stats(query):
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    global categories  
     query = update.callback_query
     await query.answer()
     uid = query.from_user.id
@@ -985,7 +1009,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "OFFERS":
         offers = load_offers()
         if not offers:
-            # إذا لم تكن هناك عروض، أرسل رسالة نصية عادية
             kb = [[InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")],
                   [InlineKeyboardButton("🏠 الرئيسية", callback_data="HOME")]]
             await smart_edit(query.message,
@@ -993,7 +1016,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
             return
 
-        # --- إرسال أول عرض مع صورة ---
         first_offer = offers[0]
         caption = f"🔥 *العرض الأول* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
         caption += f"*{first_offer['name']}*\n"
@@ -1004,7 +1026,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         caption += f"📦  {first_offer['qty']}\n\n"
         caption += "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n⏰ _العروض محدودة — لا تفوّتها!_"
 
-        # أزرار التنقل بين العروض
         nav_buttons = []
         if len(offers) > 1:
             nav_buttons.append(InlineKeyboardButton("⏩ التالي", callback_data="OFFER_NEXT:0"))
@@ -1012,7 +1033,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         kb = [nav_buttons,
               [InlineKeyboardButton("🛒 تصفح الكتالوج", callback_data="CATS")]]
 
-        # محاولة إرسال الصورة، إذا لم توجد صورة، أرسل النص فقط
         try:
             if first_offer.get('photo') and first_offer['photo'].startswith('http'):
                 await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
@@ -1021,14 +1041,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
                 await query.message.delete()
             else:
-                # إذا لم توجد صورة، استخدم smart_edit كالسابق
                 await smart_edit(query.message, caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         except Exception as e:
             logger.error(f"خطأ في إرسال صورة العرض: {e}")
             await smart_edit(query.message, caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
-        # معالج التنقل بين العروض
     if data.startswith("OFFER_NEXT:"):
         current_index = int(data.split(":")[1])
         offers = load_offers()
@@ -1080,7 +1098,6 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         prev_index = (current_index - 1) % len(offers)
         offer = offers[prev_index]
 
-        # ... (نفس الكود أعلاه ولكن مع prev_index)
         caption = f"🔥 *العرض {prev_index+1}* 🔥\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n"
         caption += f"*{offer['name']}*\n"
         if offer.get('old_price'):
@@ -1140,20 +1157,39 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         orders = load_orders()
         if order_id in orders and orders[order_id]["status"] == "pending":
             update_order_status(order_id, "confirmed", uid)
+
+            try:
+                from database import decrease_stock
+                decrease_stock(order_id)
+                logger.info(f"📦 تم تنقيص الـ stock للطلب #{order_id}")
+                categories = load_data()
+                logger.info("🔄 تم تحديث categories من MongoDB")
+            except Exception as e:
+                logger.error(f"⚠️ خطأ في تنقيص الـ stock: {e}")
+
             confirmer = query.from_user.first_name or "مشرف"
-            new_text = query.message.text + f"\n\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n✅ *تم التأكيد بواسطة:*  {confirmer}"
-            try: await query.message.edit_text(new_text, parse_mode="Markdown")
-            except Exception: pass
+            try:
+                original = query.message.text or query.message.caption or ""
+                new_text = original + f"\n\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n✅ *تم التأكيد بواسطة:*  {confirmer}"
+                await query.message.edit_text(new_text, parse_mode="Markdown")
+            except Exception as e:
+                logger.warning(f"⚠️ فشل تحديث رسالة المجموعة: {e}")
+
             try:
                 await context.bot.send_message(
                     orders[order_id]["user_id"],
                     msg_order_confirmed_customer(order_id),
                     parse_mode="Markdown"
                 )
-            except Exception: pass
-            await query.answer("✅ تم تأكيد الطلب", show_alert=True)
+            except Exception as e:
+                logger.warning(f"⚠️ فشل إشعار العميل: {e}")
+
+            await query.answer("✅ تم تأكيد الطلب!", show_alert=True)
+
+        elif order_id in orders and orders[order_id]["status"] == "confirmed":
+            await query.answer("⚠️ الطلب مؤكد مسبقاً!", show_alert=True)
         else:
-            await query.answer("الطلب غير موجود أو تمت معالجته", show_alert=True)
+            await query.answer("⚠️ الطلب غير موجود!", show_alert=True)
         return
 
     if data.startswith("ORDER_CANCEL:"):
@@ -1237,11 +1273,13 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         lc = rest.rfind(":")
         cat, idx = rest[:lc], int(rest[lc+1:])
         prod = categories[cat]["products"][idx]
+        prod_stock = prod.get("stock", "غير محدد")
         kb = [
             [InlineKeyboardButton("📝 الاسم",         callback_data=f"ADM:ef:{cat}:{idx}:name"),
              InlineKeyboardButton("💰 السعر",          callback_data=f"ADM:ef:{cat}:{idx}:price")],
-            [InlineKeyboardButton("📦 الكمية الدنيا", callback_data=f"ADM:ef:{cat}:{idx}:min_qty"),
+            [InlineKeyboardButton("📦أقل كمية", callback_data=f"ADM:ef:{cat}:{idx}:min_qty"),
              InlineKeyboardButton("📄 الوصف",          callback_data=f"ADM:ef:{cat}:{idx}:description")],
+            [InlineKeyboardButton(f"🏭 المخزون: {prod_stock}", callback_data=f"ADM:ef:{cat}:{idx}:stock")],
             [InlineKeyboardButton("🖼️ الصورة",         callback_data=f"ADM:ef:{cat}:{idx}:photo")],
             [InlineKeyboardButton("↩️ رجوع", callback_data=f"ADM:edit_selcat:{cat}")],
         ]
@@ -1252,7 +1290,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data.startswith("ADM:ef:"):
         parts = data[len("ADM:ef:"):].split(":")
         field, idx, cat = parts[-1], int(parts[-2]), ":".join(parts[:-2])
-        labels = {"name":"الاسم","price":"السعر","min_qty":"الكمية الدنيا","description":"الوصف","photo":"الصورة"}
+        labels = {"name":"الاسم","price":"السعر","min_qty":"ا أقل كمية","description":"الوصف","photo":"الصورة","stock":"المخزون"}
         user_data[uid] = {"mode":"adm_edit","category":cat,"prod_idx":idx,"field":field,"step":"value"}
         hint = "\n\n📸 _أرسل صورة مباشرة أو رابط URL_" if field == "photo" else ""
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data=f"ADM:edit_selprod:{cat}:{idx}")]]
@@ -1341,9 +1379,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"✅ *تم الحذف*\n\nالقسم _{cat}_ حُذف بنجاح",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"); return
 
-    # ═══════════════════════════════════════════════════════
-    # 🔥 العروض — مع دعم الصورة (الإصلاح الأول)
-    # ═══════════════════════════════════════════════════════
+
     if data == "ADM:offers":
         offers = load_offers()
         lines = "\n".join(
@@ -1390,14 +1426,10 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
         return
 
-    # ═══════════════════════════════════════════════════════
-    # 📢 الإشعار الجماعي — الإصلاح الثاني (يقرأ من الملف)
-    # ═══════════════════════════════════════════════════════
+
     if data == "ADM:broadcast":
-        # نحمّل المشتركين من الملف للتأكد من اكتمالهم
         all_subs = _load_subscribers()
         subscribers.update(all_subs)
-        # عدد المستخدمين فقط بدون الأدمن
         users_only_count = len([s for s in subscribers if s not in ADMIN_IDS])
         user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
         kb = [[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]]
@@ -1444,17 +1476,36 @@ async def do_confirm_order(query, context):
         [InlineKeyboardButton("👤  تفاصيل العميل", callback_data=f"ORDER_USER:{uid}")]
     ]
 
-    if ORDERS_GROUP_ID:
+    group_id = int(os.environ.get("GROUP_CHAT_ID", "0"))
+    if group_id:
         try:
-            await context.bot.send_message(ORDERS_GROUP_ID, admin_txt,
-                parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(order_kb))
+            await context.bot.send_message(
+                chat_id=group_id,
+                text=admin_txt,
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup(order_kb)
+            )
+            logger.info(f"✅ تم إرسال الطلب #{order_id} للمجموعة")
         except Exception as e:
-            logger.error(f"⚠️ خطأ إرسال المجموعة: {e}")
-
-    for rid in set(ADMIN_IDS + [ORDERS_RECEIVER_ID]):
-        if rid:
-            try: await context.bot.send_message(rid, admin_txt, parse_mode="Markdown")
-            except Exception as e: logger.error(f"⚠️ خطأ إرسال {rid}: {e}")
+            logger.error(f"⚠️ فشل إرسال المجموعة {group_id}: {e}")
+            for rid in ADMIN_IDS:
+                try:
+                    await context.bot.send_message(
+                        rid, admin_txt,
+                        parse_mode="Markdown",
+                        reply_markup=InlineKeyboardMarkup(order_kb)
+                    )
+                except Exception: pass
+    else:
+        logger.warning("⚠️ GROUP_CHAT_ID فارغ!")
+        for rid in ADMIN_IDS:
+            try:
+                await context.bot.send_message(
+                    rid, admin_txt,
+                    parse_mode="Markdown",
+                    reply_markup=InlineKeyboardMarkup(order_kb)
+                )
+            except Exception: pass
 
     users = load_users()
     if str(uid) in users:
@@ -1572,10 +1623,8 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if text == "📢 إشعار جماعي":
         if is_admin(uid):
-            # نحمّل المشتركين من الملف للتأكد من اكتمالهم
             all_subs = _load_subscribers()
             subscribers.update(all_subs)
-            # عدد المستخدمين فقط بدون الأدمن
             users_only_count = len([s for s in subscribers if s not in ADMIN_IDS])
             user_data[uid] = {"mode": "adm_broadcast", "step": "msg"}
             await update.message.reply_text(
@@ -1596,20 +1645,89 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def on_photo(update, context):
     if not await security_check(update):
         return
     uid  = update.effective_user.id
     sess = user_data.get(uid)
-    if not sess:
-        return
     file_id = update.message.photo[-1].file_id
 
-    if sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
+    if sess and sess.get("mode") == "adm_broadcast" and sess.get("step") == "msg":
+        caption = update.message.caption or ""
+        broadcast_text = sanitize_text(caption, 1000) if caption else ""
+        all_subs = _load_subscribers()
+        subscribers.update(all_subs)
+        target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
+        ok = fail = 0
+        await update.message.reply_text(f"📤 _جاري الإرسال لـ {len(target_users)} مستخدم..._", parse_mode="Markdown")
+        for sid in target_users:
+            try:
+                await context.bot.send_photo(
+                    chat_id=sid,
+                    photo=file_id,
+                    caption=msg_broadcast_wrapper(broadcast_text) if broadcast_text else None,
+                    parse_mode="Markdown"
+                )
+                ok += 1
+            except Exception as e:
+                logger.warning(f"⚠️ فشل إرسال لـ {sid}: {e}")
+                fail += 1
+        user_data.pop(uid, None)
+        await update.message.reply_text(
+            f"📢 *اكتمل الإرسال*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n✅  نجح:  *{ok}*\n❌  فشل:  *{fail}*",
+            parse_mode="Markdown"
+        )
+        return
+    if not sess:
+        return
+
+
+async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await security_check(update):
+        return
+    uid     = update.effective_user.id
+    sess    = user_data.get(uid)
+    file_id = update.message.photo[-1].file_id
+
+    # ✅ إشعار جماعي بصورة
+    if sess and sess.get("mode") == "adm_broadcast" and sess.get("step") == "msg":
+        caption = update.message.caption or ""
+        broadcast_text = sanitize_text(caption, 1000) if caption else ""
+        all_subs = _load_subscribers()
+        subscribers.update(all_subs)
+        target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
+        ok = fail = 0
+        await update.message.reply_text(
+            f"📤 _جاري الإرسال لـ {len(target_users)} مستخدم..._",
+            parse_mode="Markdown"
+        )
+        for sid in target_users:
+            try:
+                await context.bot.send_photo(
+                    chat_id=sid,
+                    photo=file_id,
+                    caption=msg_broadcast_wrapper(broadcast_text) if broadcast_text else None,
+                    parse_mode="Markdown"
+                )
+                ok += 1
+            except Exception as e:
+                logger.warning(f"⚠️ فشل إرسال لـ {sid}: {e}")
+                fail += 1
+        user_data.pop(uid, None)
+        logger.info(f"📢 بث جماعي بصورة — نجح: {ok}، فشل: {fail}")
+        await update.message.reply_text(
+            f"📢 *اكتمل الإرسال*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n✅  نجح:  *{ok}*\n❌  فشل:  *{fail}*",
+            parse_mode="Markdown"
+        )
+        return
+
+    # ✅ إضافة منتج جديد
+    if sess and sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
         await _adm_save_new_product(update, uid, file_id, is_url=False)
         return
 
-    if sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
+    # ✅ تعديل صورة منتج
+    if sess and sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
         cat, idx = sess["category"], sess["prod_idx"]
         categories[cat]["products"][idx]["photo"] = file_id
         save_data(categories)
@@ -1621,15 +1739,14 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # ═══════════════════════════════════════════════════════
-    # 🔥 الإصلاح الأول: استقبال صورة العرض
-    # ═══════════════════════════════════════════════════════
-    if sess.get("mode") == "adm_offer_add" and sess.get("step") == "photo":
+    if sess and sess.get("mode") == "adm_offer_add" and sess.get("step") == "photo":
         await _adm_save_offer(update, uid, file_id)
         return
 
 
 async def handle_session_text(update, context, uid, text, sess):
+    global categories  
+    from database import get_db
     mode = sess.get("mode")
     step = sess.get("step")
 
@@ -1657,7 +1774,7 @@ async def handle_session_text(update, context, uid, text, sess):
             sess["step"]  = "quantity"
             min_q = sess.get("min_qty", "—")
             await update.message.reply_text(
-                msg_order_step(4, 4, "أدخل *الكمية* المطلوبة", f"الكمية الدنيا: {min_q}"),
+                msg_order_step(4, 4, "أدخل *الكمية* المطلوبة", f"ا أقل كمية: {min_q}"),
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "quantity":
@@ -1685,7 +1802,7 @@ async def handle_session_text(update, context, uid, text, sess):
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:home")]])
         steps = {
             "prod_name":  ("new_name",   "prod_price",  "100", "*الخطوة 2/5*  —  أدخل السعر:\n_مثال: 1500 دج_"),
-            "prod_price": ("new_price",  "prod_minqty", "50",  "*الخطوة 3/5*  —  أدخل الكمية الدنيا:\n_مثال: 6 قطع_"),
+            "prod_price": ("new_price",  "prod_minqty", "50",  "*الخطوة 3/5*  —  أدخلأقل كمية:\n_مثال: 6 قطع_"),
             "prod_minqty":("new_minqty", "prod_desc",   "50",  "*الخطوة 4/5*  —  أدخل وصف المنتج:"),
             "prod_desc":  ("new_desc",   "prod_photo",  "500", "*الخطوة 5/5*  —  أرسل صورة المنتج أو رابط URL:"),
         }
@@ -1706,13 +1823,33 @@ async def handle_session_text(update, context, uid, text, sess):
         if field == "photo" and not is_safe_url(text):
             await update.message.reply_text(MSG_URL_INVALID, parse_mode="Markdown")
             return
-        categories[cat]["products"][idx][field] = sanitize_text(text, 500)
-        save_data(categories)
+        if field == "stock":
+            try:
+                value = int("".join(filter(str.isdigit, text)) or "0")
+            except Exception:
+                value = 0
+        else:
+            value = sanitize_text(text, 500)
+
+        db = get_db()
+        cat_doc = db.categories.find_one({"name": cat})
+        if cat_doc:
+            products = cat_doc.get("products", [])
+            if idx < len(products):
+                products[idx][field] = value
+                db.categories.update_one(
+                    {"name": cat},
+                    {"$set": {"products": products}}
+                )
+                logger.info(f"✅ تم تحديث [{field}] للمنتج [{products[idx]['name']}] → {value}")
+
+        categories = load_data()
+
         user_data.pop(uid, None)
-        labels = {"name":"الاسم","price":"السعر","min_qty":"الكمية الدنيا","description":"الوصف","photo":"الصورة"}
+        labels = {"name":"الاسم","price":"السعر","min_qty":"ا أقل كمية","description":"الوصف","photo":"الصورة","stock":"المخزون"}
         kb = [[InlineKeyboardButton("↩️ لوحة التحكم", callback_data="ADM:home")]]
         await update.message.reply_text(
-            f"✅ *تم التحديث*\n\n{labels.get(field,field)} تم تغييره إلى:\n`{text}`",
+            f"✅ *تم التحديث*\n\n{labels.get(field,field)} تم تغييره إلى:\n`{value}`",
             reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
         )
         return
@@ -1731,9 +1868,7 @@ async def handle_session_text(update, context, uid, text, sess):
         )
         return
 
-    # ═══════════════════════════════════════════════════════
-    # 🔥 الإصلاح الأول: إضافة العروض بـ 5 خطوات + صورة
-    # ═══════════════════════════════════════════════════════
+
     if mode == "adm_offer_add":
         cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ إلغاء", callback_data="ADM:offers")]])
         if step == "name":
@@ -1754,7 +1889,7 @@ async def handle_session_text(update, context, uid, text, sess):
             sess["offer_old_price"] = "" if text.strip() == "-" else sanitize_text(text, 50)
             sess["step"] = "qty"
             await update.message.reply_text(
-                "*الخطوة 4/5*  —  أدخل الكمية الدنيا:\n_مثال: +12 قطعة_",
+                "*الخطوة 4/5*  —  أدخلأقل كمية:\n_مثال: +12 قطعة_",
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "qty":
@@ -1767,7 +1902,6 @@ async def handle_session_text(update, context, uid, text, sess):
                 reply_markup=cancel_kb, parse_mode="Markdown"
             )
         elif step == "photo":
-            # تخطي الصورة إذا أرسل -
             if text.strip() == "-":
                 photo_val = ""
             elif is_safe_url(text):
@@ -1781,17 +1915,13 @@ async def handle_session_text(update, context, uid, text, sess):
             await _adm_save_offer(update, uid, photo_val)
         return
 
-    # ═══════════════════════════════════════════════════════
-    # 📢 الإشعار الجماعي — يُرسل للمستخدمين فقط (بدون الأدمن)
-    # ═══════════════════════════════════════════════════════
+
     if mode == "adm_broadcast" and step == "msg":
         broadcast_text = sanitize_text(text, 1000)
 
-        # نحمّل كل المشتركين من الملف للتأكد من الاكتمال
         all_subs = _load_subscribers()
         subscribers.update(all_subs)
 
-        # نستثني جميع الأدمن — الإشعار للمستخدمين فقط
         target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
 
         ok = fail = 0
@@ -1823,6 +1953,7 @@ async def _adm_save_new_product(update, uid, photo_val, is_url):
         "min_qty":     sess["new_minqty"],
         "description": sess["new_desc"],
         "photo":       photo_val,
+        "stock":       0,  
     }
     categories[cat]["products"].append(new_prod)
     save_data(categories)
@@ -1831,14 +1962,11 @@ async def _adm_save_new_product(update, uid, photo_val, is_url):
     kb = [[InlineKeyboardButton("➕ إضافة منتج آخر", callback_data="ADM:add_prod")],
           [InlineKeyboardButton("↩️ لوحة التحكم",    callback_data="ADM:home")]]
     await update.message.reply_text(
-        f"✅ *تم الإضافة بنجاح*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📦  *{new_prod['name']}*\n💰  {new_prod['price']}\n📦  الكمية الدنيا: {new_prod['min_qty']}\n📂  القسم: {cat}",
+        f"✅ *تم الإضافة بنجاح*\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\n\n📦  *{new_prod['name']}*\n💰  {new_prod['price']}\n📦 أقل كمية: {new_prod['min_qty']}\n📂  القسم: {cat}",
         reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown"
     )
 
 
-# ═══════════════════════════════════════════════════════
-# 🔥 دالة جديدة: حفظ العرض (نص أو صورة)
-# ═══════════════════════════════════════════════════════
 async def _adm_save_offer(update, uid, photo_val):
     """حفظ العرض بعد الانتهاء من جميع الخطوات"""
     sess = user_data.get(uid, {})
@@ -1890,11 +2018,9 @@ async def cmd_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     msg  = sanitize_text(" ".join(context.args), 1000)
 
-    # نحمّل من الملف للتأكد
     all_subs = _load_subscribers()
     subscribers.update(all_subs)
 
-    # نستثني الأدمن — الإشعار للمستخدمين فقط
     target_users = [sid for sid in subscribers if sid not in ADMIN_IDS]
 
     ok = fail = 0
@@ -1921,9 +2047,7 @@ async def error_handler(update, context):
     logger.error(f"❌ خطأ غير متوقع: {err}", exc_info=True)
 
 
-# ══════════════════════════════════════════════
-# 🌐 تشغيل Flask API في خيط منفصل
-# ══════════════════════════════════════════════
+
 def start_api_server(bot_instance=None, loop=None):
     try:
         from api_server import create_app
@@ -1948,9 +2072,7 @@ def start_api_server(bot_instance=None, loop=None):
         return None
 
 
-# ══════════════════════════════════════════════
-# 🚀 تشغيل البوت
-# ══════════════════════════════════════════════
+
 def main():
     import asyncio
     from telegram.request import HTTPXRequest
@@ -1964,7 +2086,7 @@ def main():
     app.add_handler(CommandHandler("ban",       cmd_ban))
     app.add_handler(CommandHandler("unban",     cmd_unban))
     app.add_handler(CallbackQueryHandler(on_callback))
-    app.add_handler(MessageHandler(filters.PHOTO,                   on_photo))
+    app.add_handler(MessageHandler(filters.PHOTO, on_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(error_handler)
 
@@ -1976,7 +2098,6 @@ def main():
     print("┌──────────────────────────────────────┐")
     print("│  🤖  بوت الجملة للإكسسوارات          │")
     print("│  ✅  النسخة المربوطة باللوحة تعمل     │")
-    print("│  🌐  Dashboard API → http://127.0.0.1:5000 │")
     print("│  🔒  التوكن محمي في .env              │")
     print("│  🛡️  Rate Limiting فعّال               │")
     print("│  📋  السجلات في bot.log               │")
@@ -1988,15 +2109,12 @@ def main():
 if __name__ == "__main__":
     import threading
     
-    # تشغيل Flask API في خيط منفصل
     def run_flask_server():
         port = int(os.environ.get("PORT", 10000))
         # استخدام flask_app بدلاً من app
         flask_app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False)
     
-    # بدء خيط Flask
     flask_thread = threading.Thread(target=run_flask_server, daemon=True)
     flask_thread.start()
     
-    # تشغيل البوت في الخيط الرئيسي
     main()  
