@@ -375,114 +375,6 @@ from database import (
     load_banned, save_banned,
 )
 
-# def load_data():
-#     pass
-#     if os.path.exists(DATA_FILE):
-
-# def save_data(data):
-#     tmp = DATA_FILE + ".tmp"
-#     with open(tmp, "w", encoding="utf-8") as f:
-#         json.dump(data, f, ensure_ascii=False, indent=2)
-#     os.replace(tmp, DATA_FILE)
-
-# def load_users():
-#     if os.path.exists(USERS_FILE):
-#         with open(USERS_FILE, "r", encoding="utf-8") as f:
-#             return json.load(f)
-#     return {}
-
-# def save_users(users):
-#     tmp = USERS_FILE + ".tmp"
-#     with open(tmp, "w", encoding="utf-8") as f:
-#         json.dump(users, f, ensure_ascii=False, indent=2)
-#     os.replace(tmp, USERS_FILE)
-
-# def save_user_info(user_id, user_obj, context=None):
-#     users = load_users()
-#     uid_str = str(user_id)
-    
-#     subscribers.add(int(user_id))  # ✅ دائماً أضفه للذاكرة
-    
-#     if uid_str not in users:
-#         users[uid_str] = {
-#             "id": int(user_id),
-#             "first_name": sanitize_text(user_obj.first_name or "—", 50),
-#             "last_name":  sanitize_text(user_obj.last_name or "", 50),
-#             "username":   sanitize_text(user_obj.username or "—", 50),
-#             "joined_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-#             "total_orders": 0,
-#             "last_active":  datetime.now().strftime("%Y-%m-%d %H:%M"),
-#         }
-#         logger.info(f"👤 مستخدم جديد محفوظ: {user_id}")
-#     else:
-#         users[uid_str]["last_active"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-#         users[uid_str]["first_name"]  = sanitize_text(user_obj.first_name or users[uid_str].get("first_name","—"), 50)
-#         users[uid_str]["username"]    = sanitize_text(user_obj.username or users[uid_str].get("username","—"), 50)
-#         users[uid_str]["id"]          = int(user_id)
-    
-#     save_users(users)
-
-# def load_orders():
-#     if os.path.exists(ORDERS_FILE):
-#         with open(ORDERS_FILE, "r", encoding="utf-8") as f:
-#             return json.load(f)
-#     return {}
-
-# def save_orders(orders):
-#     tmp = ORDERS_FILE + ".tmp"
-#     with open(tmp, "w", encoding="utf-8") as f:
-#         json.dump(orders, f, ensure_ascii=False, indent=2)
-#     os.replace(tmp, ORDERS_FILE)
-
-# def create_order(user_id, user_name, sess):
-#     import random
-#     order_id = f"ORD-{random.randint(10000, 99999)}"
-#     orders = load_orders()
-#     items = (
-#         [{"name": i['name'], "qty": i['qty'], "price": i['price']} for i in sess["cart_items"]]
-#         if sess.get("mode") == "order_cart"
-#         else [{"name": sess.get('product_name','—'), "qty": 1, "price": sess.get('product_price','—')}]
-#     )
-#     orders[order_id] = {
-#         "id": order_id,
-#         "user_id": user_id,
-#         "user_name": user_name,
-#         "customer_name": sess.get('cust_name','—'),
-#         "wilaya":  sess.get('wilaya','—'),
-#         "phone":   sess.get('phone','—'),
-#         "items":   items,
-#         "quantity": sess.get('quantity','—'),
-#         "status":   "pending",
-#         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-#         "confirmed_by": None,
-#         "confirmed_at": None,
-#     }
-#     save_orders(orders)
-#     return order_id
-
-# def update_order_status(order_id, status, confirmed_by=None):
-#     orders = load_orders()
-#     if order_id in orders:
-#         orders[order_id]["status"] = status
-#         if confirmed_by:
-#             orders[order_id]["confirmed_by"] = confirmed_by
-#             orders[order_id]["confirmed_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-#         save_orders(orders)
-#         return True
-#     return False
-
-# def load_offers():
-#     if os.path.exists(OFFERS_FILE):
-#         with open(OFFERS_FILE, "r", encoding="utf-8") as f:
-#             return json.load(f)
-#     return []
-
-# def save_offers(offers):
-#     tmp = OFFERS_FILE + ".tmp"
-#     with open(tmp, "w", encoding="utf-8") as f:
-#         json.dump(offers, f, ensure_ascii=False, indent=2)
-#     os.replace(tmp, OFFERS_FILE)
-
 
 categories  = load_data()
 user_data   = {}
@@ -1036,7 +928,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try:
             if first_offer.get('photo') and first_offer['photo'].startswith('http'):
                 await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
-                await query.message.delete() # حذف الرسالة القديمة (القائمة)
+                await query.message.delete()
             elif first_offer.get('photo'):
                 await query.message.reply_photo(photo=first_offer['photo'], caption=caption, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
                 await query.message.delete()
@@ -1689,7 +1581,6 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sess    = user_data.get(uid)
     file_id = update.message.photo[-1].file_id
 
-    # ✅ إشعار جماعي بصورة
     if sess and sess.get("mode") == "adm_broadcast" and sess.get("step") == "msg":
         caption = update.message.caption or ""
         broadcast_text = sanitize_text(caption, 1000) if caption else ""
@@ -1721,12 +1612,10 @@ async def on_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # ✅ إضافة منتج جديد
     if sess and sess.get("mode") == "adm_add" and sess.get("step") == "prod_photo":
         await _adm_save_new_product(update, uid, file_id, is_url=False)
         return
 
-    # ✅ تعديل صورة منتج
     if sess and sess.get("mode") == "adm_edit" and sess.get("step") == "value" and sess.get("field") == "photo":
         cat, idx = sess["category"], sess["prod_idx"]
         categories[cat]["products"][idx]["photo"] = file_id
@@ -2111,7 +2000,6 @@ if __name__ == "__main__":
     
     def run_flask_server():
         port = int(os.environ.get("PORT", 10000))
-        # استخدام flask_app بدلاً من app
         flask_app.run(host="0.0.0.0", port=port, debug=False, use_reloader=False)
     
     flask_thread = threading.Thread(target=run_flask_server, daemon=True)
